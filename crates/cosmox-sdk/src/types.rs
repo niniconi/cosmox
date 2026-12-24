@@ -371,6 +371,13 @@ pub struct PluginQueryRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PluginConfig {
+    pub id: String,
+    pub name: String,
+    pub settings: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginHealth {
     pub status: String,
     pub message: Option<String>,

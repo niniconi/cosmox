@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::{Arc, LazyLock, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard},
@@ -32,7 +32,8 @@ use crate::{
         bindings,
     },
     types::{
-        LazyLoadPlugin, Plugin, PluginName, PluginRaw, PluginWasmId, PluginWasmName, WasmComponent,
+        LazyLoadPlugin, Plugin, PluginId, PluginName, PluginRaw, PluginWasmId, PluginWasmName,
+        WasmComponent,
     },
 };
 
@@ -95,6 +96,8 @@ pub enum PluginError {
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct PluginManagerState {
     enabled_plugins: Vec<PluginState>,
+    #[serde(default)]
+    plugin_configs: HashMap<PluginName, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -120,6 +123,13 @@ pub struct PluginQueryItem {
     pub plugin_type: String,
     /// Error message when the plugin is in invalid state.
     pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PluginConfig {
+    pub id: String,
+    pub name: String,
+    pub settings: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -401,13 +411,16 @@ impl PluginManager {
             .await
             .unwrap();
 
+            let config = Self::config_data_for_plugin_id(wasm_component.plugin_id);
             if let Err(err) =
-                plugin_wasm_lifecycle(&mut store, &instance, PluginLifecycleHook::Load).await
+                plugin_wasm_lifecycle(&mut store, &instance, PluginLifecycleHook::Load, &config)
+                    .await
             {
                 log::error!("Plugin {wasm_id} load lifecycle failed: {err}");
             }
             if let Err(err) =
-                plugin_wasm_lifecycle(&mut store, &instance, PluginLifecycleHook::Enable).await
+                plugin_wasm_lifecycle(&mut store, &instance, PluginLifecycleHook::Enable, &config)
+                    .await
             {
                 log::error!("Plugin {wasm_id} enable lifecycle failed: {err}");
             }
@@ -416,6 +429,41 @@ impl PluginManager {
                 let mut cache = SHARE.lock().unwrap();
                 cache.put(wasm_id, store);
             }
+        }
+    }
+
+    fn config_data_for_plugin(plugin: &PluginName) -> bindings_cosmox_types::ConfigData {
+        let settings = {
+            let plugin_manager = PluginManager::get_plugin_manager();
+            plugin_manager
+                .stat
+                .plugin_configs
+                .get(plugin)
+                .cloned()
+                .unwrap_or_else(|| "{}".to_string())
+        };
+        bindings_cosmox_types::ConfigData {
+            id: plugin.to_string(),
+            name: plugin.to_string(),
+            settings,
+        }
+    }
+
+    fn config_data_for_plugin_id(plugin_id: PluginId) -> bindings_cosmox_types::ConfigData {
+        let name = {
+            let plugin_manager = PluginManager::get_plugin_manager();
+            plugin_manager
+                .plugin_loader
+                .get_plugin(plugin_id)
+                .map(|plugin| plugin.name())
+        };
+        match name {
+            Some(name) => Self::config_data_for_plugin(&name),
+            None => bindings_cosmox_types::ConfigData {
+                id: String::new(),
+                name: String::new(),
+                settings: "{}".to_string(),
+            },
         }
     }
 
@@ -451,7 +499,8 @@ impl PluginManager {
                 PluginError::WasmError(wasm_component.name.to_string(), err.to_string())
             })?;
 
-            let result = plugin_wasm_lifecycle(&mut store, &instance, hook).await;
+            let config = Self::config_data_for_plugin(&plugin.name());
+            let result = plugin_wasm_lifecycle(&mut store, &instance, hook, &config).await;
 
             {
                 let mut cache = SHARE.lock().unwrap();
@@ -652,10 +701,12 @@ impl PluginManager {
             if matches!(lazy_plugin, LazyLoadPlugin::BuiltinPlugin { .. }) {
                 return Err(PluginError::BuiltinPlugin(plugin.to_string()));
             }
-            plugin_manager
+            let lazy_plugin = plugin_manager
                 .plugin_loader
                 .remove_lazy_plugin(&plugin)
-                .ok_or_else(|| PluginError::NotFound(plugin.to_string()))?
+                .ok_or_else(|| PluginError::NotFound(plugin.to_string()))?;
+            plugin_manager.stat.plugin_configs.remove(&plugin);
+            lazy_plugin
         };
 
         let plugin_path = match lazy_plugin {
@@ -785,6 +836,110 @@ impl PluginManager {
             message: (!messages.is_empty()).then(|| messages.join("; ")),
             metrics: (!metrics.is_empty()).then(|| metrics.join("; ")),
         })
+    }
+
+    pub fn get_config(plugin: PluginName) -> Result<PluginConfig, PluginError> {
+        let plugin_manager = PluginManager::get_plugin_manager();
+        if plugin_manager
+            .plugin_loader
+            .get_lazy_plugin(&plugin)
+            .is_none()
+        {
+            return Err(PluginError::NotFound(plugin.to_string()));
+        }
+        let settings = plugin_manager
+            .stat
+            .plugin_configs
+            .get(&plugin)
+            .cloned()
+            .unwrap_or_else(|| "{}".to_string());
+        Ok(PluginConfig {
+            id: plugin.to_string(),
+            name: plugin.to_string(),
+            settings,
+        })
+    }
+
+    pub async fn set_config(plugin: PluginName, settings: String) -> Result<(), PluginError> {
+        let plugin_handle = {
+            let plugin_manager = PluginManager::get_plugin_manager();
+            if plugin_manager
+                .plugin_loader
+                .get_lazy_plugin(&plugin)
+                .is_none()
+            {
+                return Err(PluginError::NotFound(plugin.to_string()));
+            }
+            plugin_manager
+                .plugin_loader
+                .plugin_names
+                .get(&plugin)
+                .copied()
+                .and_then(|id| plugin_manager.plugin_loader.get_plugin(id))
+        };
+
+        if let Some(plugin_handle) = plugin_handle {
+            let config = bindings_cosmox_types::ConfigData {
+                id: plugin.to_string(),
+                name: plugin.to_string(),
+                settings: settings.clone(),
+            };
+            Self::apply_plugin_config(&plugin_handle, &config).await?;
+        }
+
+        {
+            let mut plugin_manager = PluginManager::get_plugin_manager_mut();
+            plugin_manager
+                .stat
+                .plugin_configs
+                .insert(plugin.clone(), settings);
+        }
+        Self::store_plugin_manager_stat().await?;
+        log::info!("Updated configuration for plugin {plugin}");
+        Ok(())
+    }
+
+    async fn apply_plugin_config(
+        plugin: &Plugin,
+        config: &bindings_cosmox_types::ConfigData,
+    ) -> Result<(), PluginError> {
+        let engine = Self::get_wasm_engine();
+        for wasm_component in Self::plugin_wasm_components(plugin) {
+            let wasm_id = wasm_component.id;
+            let mut store = {
+                let mut cache = SHARE.lock().unwrap();
+                cache.pop(&wasm_id).unwrap_or_else(|| {
+                    PluginManager::init_wasm_store_fn(engine.clone(), wasm_component.clone())
+                })
+            };
+            let instance = bindings::PluginHostWorld::instantiate_async(
+                &mut store,
+                &wasm_component.component,
+                &wasm_component.linker,
+            )
+            .await
+            .map_err(|err| {
+                PluginError::WasmError(wasm_component.name.to_string(), err.to_string())
+            })?;
+
+            let result = instance
+                .cosmox_plugin_configuration_manager()
+                .call_apply_new_config(&mut store, config)
+                .await
+                .map_err(|err| {
+                    PluginError::WasmError(wasm_component.name.to_string(), err.to_string())
+                })?;
+
+            {
+                let mut cache = SHARE.lock().unwrap();
+                cache.put(wasm_id, store);
+            }
+
+            if let bindings_cosmox_types::PluginResult::Err(err) = result {
+                return Err(PluginError::WasmError(wasm_component.name.to_string(), err));
+            }
+        }
+        Ok(())
     }
 
     fn get_loaded_plugin(plugin: &PluginName) -> Result<Plugin, PluginError> {

@@ -25,6 +25,7 @@ pub async fn plugin_wasm_lifecycle(
     store: &mut Store<ComponentRunStates>,
     instance: &PluginHostWorld,
     hook: PluginLifecycleHook,
+    config: &bindings_cosmox_types::ConfigData,
 ) -> Result<(), String> {
     match hook {
         PluginLifecycleHook::Load => {
@@ -41,14 +42,7 @@ pub async fn plugin_wasm_lifecycle(
 
             let result = instance
                 .cosmox_plugin_core_lifecycle()
-                .call_on_load(
-                    &mut *store,
-                    &bindings_cosmox_types::ConfigData {
-                        id: String::default(),
-                        name: String::default(),
-                        settings: String::default(),
-                    },
-                )
+                .call_on_load(&mut *store, config)
                 .await
                 .map_err(|err| err.to_string())?;
             plugin_result(result)

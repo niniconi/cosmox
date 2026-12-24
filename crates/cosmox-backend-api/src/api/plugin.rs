@@ -13,13 +13,18 @@ use crate::{
     message::{ApiError, FromService, Message},
 };
 pub use cosmox_plugin_manager::{
-    plugin_manager::{PluginError, PluginHealth, PluginQueryItem},
+    plugin_manager::{PluginConfig, PluginError, PluginHealth, PluginQueryItem},
     types::PluginName,
 };
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct InstallPluginParams {
     pub url: Option<Url>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct PluginConfigRequest {
+    pub settings: String,
 }
 
 #[page_helper]
@@ -80,6 +85,23 @@ pub async fn plugin_health(
 ) -> Result<Message<PluginHealth>, ApiError<PluginError>> {
     ctx.access_ctx.endpoint = api::Endpoint::PluginHealth;
     Message::from_service(ctx, PluginManager::check(plugin)).await
+}
+
+pub async fn get_plugin_config(
+    ctx: &mut Context<'_>,
+    plugin: PluginName,
+) -> Result<Message<PluginConfig>, ApiError<PluginError>> {
+    ctx.access_ctx.endpoint = api::Endpoint::GetPluginConfig;
+    Message::from_service(ctx, async { PluginManager::get_config(plugin) }).await
+}
+
+pub async fn set_plugin_config(
+    ctx: &mut Context<'_>,
+    plugin: PluginName,
+    payload: PluginConfigRequest,
+) -> Result<Message<()>, ApiError<PluginError>> {
+    ctx.access_ctx.endpoint = api::Endpoint::SetPluginConfig;
+    Message::from_service(ctx, PluginManager::set_config(plugin, payload.settings)).await
 }
 
 pub async fn reload_plugin(

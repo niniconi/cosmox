@@ -6,7 +6,7 @@ use cosmox_backend_api::{
     Context,
     api::{
         self,
-        plugin::{InstallPluginParams, PluginError, PluginName},
+        plugin::{InstallPluginParams, PluginConfigRequest, PluginError, PluginName},
     },
     message,
 };
@@ -100,6 +100,33 @@ pub async fn plugin_health(
     into_message!(
         api::plugin::plugin_health(&mut ctx.into_inner(), PluginName::new(plugin.into_inner()))
             .await
+    )
+}
+
+#[get("/{plugin}/config")]
+pub async fn get_plugin_config(
+    ctx: web::ReqData<Context<'_>>,
+    plugin: web::Path<String>,
+) -> impl Responder {
+    into_message!(
+        api::plugin::get_plugin_config(&mut ctx.into_inner(), PluginName::new(plugin.into_inner()))
+            .await
+    )
+}
+
+#[post("/{plugin}/config")]
+pub async fn set_plugin_config(
+    ctx: web::ReqData<Context<'_>>,
+    plugin: web::Path<String>,
+    payload: web::Json<PluginConfigRequest>,
+) -> impl Responder {
+    into_message!(
+        api::plugin::set_plugin_config(
+            &mut ctx.into_inner(),
+            PluginName::new(plugin.into_inner()),
+            payload.into_inner(),
+        )
+        .await
     )
 }
 

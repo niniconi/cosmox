@@ -1213,6 +1213,50 @@ paths:
         "404":
           description: Plugin not found
 
+  /api/plugin/{plugin}/config:
+    get:
+      tags: [Plugin]
+      summary: Get plugin configuration
+      operationId: pluginGetConfig
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: plugin
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Plugin configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_PluginConfig"
+        "404":
+          description: Plugin not found
+    post:
+      tags: [Plugin]
+      summary: Update plugin configuration
+      operationId: pluginSetConfig
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: plugin
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PluginConfigRequest"
+      responses:
+        "200":
+          description: Plugin configuration updated
+
   /api/plugin/{plugin}/reload:
     post:
       tags: [Plugin]
@@ -1468,6 +1512,15 @@ components:
         - type: object
           properties:
             data: {}
+
+    Message_PluginConfig:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/MessageEnvelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/PluginConfig"
 
     Message_PluginHealth:
       type: object
@@ -1939,6 +1992,23 @@ components:
           type: array
           items:
             type: integer
+
+    PluginConfigRequest:
+      type: object
+      required: [settings]
+      properties:
+        settings:
+          type: string
+
+    PluginConfig:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        settings:
+          type: string
 
     PluginHealth:
       type: object

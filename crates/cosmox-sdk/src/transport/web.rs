@@ -10,9 +10,9 @@ use crate::{
         DeviceQueryRequest, DeviceSession, InitStatus, InitializeConfig, InstallPlugin,
         LibrariesRelatedTags, Library, LibraryAdd, LibraryDeleteRequest, LibraryModify,
         LibraryPath, LibraryQueryRequest, LibraryType, LogFileInfo, Message, MessagePayload,
-        Metadata, MetadataExtend, MetadataQueryKey, Permission, PermissionAddRequest, PluginHealth,
-        PluginQueryItem, PluginQueryRequest, PushResponse, Resource, ResourceAddRequest,
-        ResourceModifyRequest, ResourceQueryRequest, Role, RoleAddRequest,
+        Metadata, MetadataExtend, MetadataQueryKey, Permission, PermissionAddRequest, PluginConfig,
+        PluginHealth, PluginQueryItem, PluginQueryRequest, PushResponse, Resource,
+        ResourceAddRequest, ResourceModifyRequest, ResourceQueryRequest, Role, RoleAddRequest,
         RoleLinkPermissionAddRequest, ScannerInfo, ScannerStatus, ScannerTaskAddRequest,
         SearchRequest, SystemInfo, SystemLogRequest, SystemLogResponse, Tag, TagAddRequest,
         TagCatalogEntry, TagGroup, TagGroupAddRequest, TagGroupDeleteRequest, TagGroupQueryRequest,
@@ -609,6 +609,20 @@ impl Api for HttpApi {
 
     fn plugin_health(&self, name: String) -> ApiFuture<'_, PluginHealth> {
         Box::pin(async move { self.get(&format!("/plugin/{name}/health")).await })
+    }
+
+    fn plugin_get_config(&self, name: String) -> ApiFuture<'_, PluginConfig> {
+        Box::pin(async move { self.get(&format!("/plugin/{name}/config")).await })
+    }
+
+    fn plugin_set_config(&self, name: String, settings: String) -> ApiFuture<'_, ()> {
+        Box::pin(async move {
+            self.post(
+                &format!("/plugin/{name}/config"),
+                &serde_json::json!({ "settings": settings }),
+            )
+            .await
+        })
     }
 
     fn plugin_install(&self, payload: InstallPlugin) -> ApiFuture<'_, String> {

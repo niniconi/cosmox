@@ -5,13 +5,14 @@ use crate::{
         DeviceQueryRequest, DeviceSession, InitStatus, InitializeConfig, InstallPlugin,
         LibrariesRelatedTags, Library, LibraryAdd, LibraryDeleteRequest, LibraryModify,
         LibraryPath, LibraryQueryRequest, LibraryType, LogFileInfo, Metadata, MetadataExtend,
-        MetadataQueryKey, Permission, PermissionAddRequest, PluginHealth, PluginQueryItem,
-        PluginQueryRequest, PushResponse, Resource, ResourceAddRequest, ResourceModifyRequest,
-        ResourceQueryRequest, Role, RoleAddRequest, RoleLinkPermissionAddRequest, ScannerInfo,
-        ScannerStatus, ScannerTaskAddRequest, SearchRequest, SystemInfo, SystemLogRequest,
-        SystemLogResponse, Tag, TagAddRequest, TagCatalogEntry, TagGroup, TagGroupAddRequest,
-        TagGroupDeleteRequest, TagGroupQueryRequest, TagQueryRequest, User, UserLogin,
-        UserQueryRequest, UserResp, UserRoleAddRequest, UserSignUp,
+        MetadataQueryKey, Permission, PermissionAddRequest, PluginConfig, PluginHealth,
+        PluginQueryItem, PluginQueryRequest, PushResponse, Resource, ResourceAddRequest,
+        ResourceModifyRequest, ResourceQueryRequest, Role, RoleAddRequest,
+        RoleLinkPermissionAddRequest, ScannerInfo, ScannerStatus, ScannerTaskAddRequest,
+        SearchRequest, SystemInfo, SystemLogRequest, SystemLogResponse, Tag, TagAddRequest,
+        TagCatalogEntry, TagGroup, TagGroupAddRequest, TagGroupDeleteRequest, TagGroupQueryRequest,
+        TagQueryRequest, User, UserLogin, UserQueryRequest, UserResp, UserRoleAddRequest,
+        UserSignUp,
     },
 };
 
@@ -361,6 +362,22 @@ impl Api for DirectApi {
     }
 
     fn plugin_health(&self, _name: String) -> ApiFuture<'_, PluginHealth> {
+        Box::pin(async {
+            Err(SdkError::Internal(
+                "Direct transport not implemented yet".into(),
+            ))
+        })
+    }
+
+    fn plugin_get_config(&self, _name: String) -> ApiFuture<'_, PluginConfig> {
+        Box::pin(async {
+            Err(SdkError::Internal(
+                "Direct transport not implemented yet".into(),
+            ))
+        })
+    }
+
+    fn plugin_set_config(&self, _name: String, _settings: String) -> ApiFuture<'_, ()> {
         Box::pin(async {
             Err(SdkError::Internal(
                 "Direct transport not implemented yet".into(),

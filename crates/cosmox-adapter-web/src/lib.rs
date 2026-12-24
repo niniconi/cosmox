@@ -148,6 +148,8 @@ pub fn server(
                             .service(plugin_controller::disable_plugin)
                             .service(plugin_controller::reload_plugin)
                             .service(plugin_controller::plugin_health)
+                            .service(plugin_controller::get_plugin_config)
+                            .service(plugin_controller::set_plugin_config)
                             .service(plugin_controller::query_plugins)
                             .service(plugin_controller::info),
                     )
