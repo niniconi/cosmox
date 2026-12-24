@@ -42,6 +42,7 @@ fn check_permissions(
         Endpoint::EnablePlugin
         | Endpoint::DisablePlugin
         | Endpoint::ReloadPlugin
+        | Endpoint::PluginHealth
         | Endpoint::PluginInfo => perm_iter.any(|x| x.name == "Plugin.Manage"),
 
         Endpoint::Register => perm_iter.any(|x| x.name == "User.Create"),

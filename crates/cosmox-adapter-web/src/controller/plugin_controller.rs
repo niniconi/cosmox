@@ -92,6 +92,17 @@ pub async fn reload_plugin(
     )
 }
 
+#[get("/{plugin}/health")]
+pub async fn plugin_health(
+    ctx: web::ReqData<Context<'_>>,
+    plugin: web::Path<String>,
+) -> impl Responder {
+    into_message!(
+        api::plugin::plugin_health(&mut ctx.into_inner(), PluginName::new(plugin.into_inner()))
+            .await
+    )
+}
+
 #[get("/query")]
 pub async fn query_plugins(
     ctx: web::ReqData<Context<'_>>,

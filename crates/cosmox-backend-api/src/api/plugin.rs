@@ -13,7 +13,7 @@ use crate::{
     message::{ApiError, FromService, Message},
 };
 pub use cosmox_plugin_manager::{
-    plugin_manager::{PluginError, PluginQueryItem},
+    plugin_manager::{PluginError, PluginHealth, PluginQueryItem},
     types::PluginName,
 };
 
@@ -72,6 +72,14 @@ pub async fn disable_plugin(
 ) -> Result<Message<()>, ApiError<PluginError>> {
     ctx.access_ctx.endpoint = api::Endpoint::DisablePlugin;
     Message::from_service(ctx, PluginManager::disable(plugin)).await
+}
+
+pub async fn plugin_health(
+    ctx: &mut Context<'_>,
+    plugin: PluginName,
+) -> Result<Message<PluginHealth>, ApiError<PluginError>> {
+    ctx.access_ctx.endpoint = api::Endpoint::PluginHealth;
+    Message::from_service(ctx, PluginManager::check(plugin)).await
 }
 
 pub async fn reload_plugin(

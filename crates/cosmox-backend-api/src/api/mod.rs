@@ -91,6 +91,7 @@ pub enum Endpoint {
     EnablePlugin,
     DisablePlugin,
     ReloadPlugin,
+    PluginHealth,
     PluginInfo,
     QueryPlugin,
 

@@ -10,7 +10,7 @@ use crate::{
         DeviceQueryRequest, DeviceSession, InitStatus, InitializeConfig, InstallPlugin,
         LibrariesRelatedTags, Library, LibraryAdd, LibraryDeleteRequest, LibraryModify,
         LibraryPath, LibraryQueryRequest, LibraryType, LogFileInfo, Message, MessagePayload,
-        Metadata, MetadataExtend, MetadataQueryKey, Permission, PermissionAddRequest,
+        Metadata, MetadataExtend, MetadataQueryKey, Permission, PermissionAddRequest, PluginHealth,
         PluginQueryItem, PluginQueryRequest, PushResponse, Resource, ResourceAddRequest,
         ResourceModifyRequest, ResourceQueryRequest, Role, RoleAddRequest,
         RoleLinkPermissionAddRequest, ScannerInfo, ScannerStatus, ScannerTaskAddRequest,
@@ -605,6 +605,10 @@ impl Api for HttpApi {
             let qs = build_page_query(&params);
             self.get(&format!("/plugin/query{qs}")).await
         })
+    }
+
+    fn plugin_health(&self, name: String) -> ApiFuture<'_, PluginHealth> {
+        Box::pin(async move { self.get(&format!("/plugin/{name}/health")).await })
     }
 
     fn plugin_install(&self, payload: InstallPlugin) -> ApiFuture<'_, String> {

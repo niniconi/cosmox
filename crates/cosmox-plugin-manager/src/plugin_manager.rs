@@ -122,6 +122,13 @@ pub struct PluginQueryItem {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PluginHealth {
+    pub status: String,
+    pub message: Option<String>,
+    pub metrics: Option<String>,
+}
+
 #[derive(Debug, Clone)]
 pub struct PluginManager {
     /// wasm runtime engine
@@ -678,8 +685,128 @@ impl PluginManager {
         Ok(())
     }
 
-    /// Check plugin health (placeholder).
-    pub fn check() {}
+    /// Check plugin health.
+    pub async fn check(plugin: PluginName) -> Result<PluginHealth, PluginError> {
+        let enabled = {
+            let plugin_manager = PluginManager::get_plugin_manager();
+            plugin_manager
+                .stat
+                .enabled_plugins
+                .iter()
+                .any(|state| state.name == plugin)
+        };
+        if !enabled {
+            let exists = {
+                let plugin_manager = PluginManager::get_plugin_manager();
+                plugin_manager
+                    .plugin_loader
+                    .get_lazy_plugin(&plugin)
+                    .is_some()
+            };
+            if !exists {
+                return Err(PluginError::NotFound(plugin.to_string()));
+            }
+            return Ok(PluginHealth {
+                status: "stopped".to_string(),
+                message: Some("Plugin is disabled".to_string()),
+                metrics: None,
+            });
+        }
+
+        let plugin_handle = Self::get_loaded_plugin(&plugin)?;
+        let wasm_components = Self::plugin_wasm_components(&plugin_handle);
+        if wasm_components.is_empty() {
+            return Ok(PluginHealth {
+                status: "ok".to_string(),
+                message: Some("Builtin plugin".to_string()),
+                metrics: None,
+            });
+        }
+
+        let engine = Self::get_wasm_engine();
+        let mut status = "ok".to_string();
+        let mut messages = Vec::new();
+        let mut metrics = Vec::new();
+
+        for wasm_component in wasm_components {
+            let wasm_id = wasm_component.id;
+            let mut store = {
+                let mut cache = SHARE.lock().unwrap();
+                cache.pop(&wasm_id).unwrap_or_else(|| {
+                    PluginManager::init_wasm_store_fn(engine.clone(), wasm_component.clone())
+                })
+            };
+            let instance = bindings::PluginHostWorld::instantiate_async(
+                &mut store,
+                &wasm_component.component,
+                &wasm_component.linker,
+            )
+            .await
+            .map_err(|err| {
+                PluginError::WasmError(wasm_component.name.to_string(), err.to_string())
+            })?;
+
+            let health = instance
+                .cosmox_plugin_telemetry_reporter()
+                .call_get_health_status(&mut store)
+                .await
+                .map_err(|err| {
+                    PluginError::WasmError(wasm_component.name.to_string(), err.to_string())
+                })?;
+
+            {
+                let mut cache = SHARE.lock().unwrap();
+                cache.put(wasm_id, store);
+            }
+
+            let component_status = match health.status {
+                bindings_cosmox_types::PluginStatus::Ok => "ok",
+                bindings_cosmox_types::PluginStatus::Warning => "warning",
+                bindings_cosmox_types::PluginStatus::Error => "error",
+                bindings_cosmox_types::PluginStatus::Stopped => "stopped",
+            };
+            if component_status == "error" {
+                status = "error".to_string();
+            } else if component_status == "warning" && status == "ok" {
+                status = "warning".to_string();
+            } else if component_status == "stopped" && status == "ok" {
+                status = "stopped".to_string();
+            }
+            if let Some(message) = health.message {
+                messages.push(message);
+            }
+            if let Some(component_metrics) = health.metrics {
+                metrics.push(component_metrics);
+            }
+        }
+
+        Ok(PluginHealth {
+            status,
+            message: (!messages.is_empty()).then(|| messages.join("; ")),
+            metrics: (!metrics.is_empty()).then(|| metrics.join("; ")),
+        })
+    }
+
+    fn get_loaded_plugin(plugin: &PluginName) -> Result<Plugin, PluginError> {
+        let plugin_manager = PluginManager::get_plugin_manager();
+        plugin_manager
+            .plugin_loader
+            .plugin_names
+            .get(plugin)
+            .copied()
+            .and_then(|id| plugin_manager.plugin_loader.get_plugin(id))
+            .ok_or_else(|| PluginError::NotFound(plugin.to_string()))
+    }
+
+    fn plugin_wasm_components(plugin: &Plugin) -> Vec<WasmComponent> {
+        match plugin.as_ref() {
+            PluginRaw::ExternalPlugin {
+                wasm_extensions: Some(extensions),
+                ..
+            } => extensions.values().cloned().collect(),
+            _ => Vec::new(),
+        }
+    }
 
     /// Enable a plugin by name.
     ///

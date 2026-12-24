@@ -5,13 +5,13 @@ use crate::{
         DeviceQueryRequest, DeviceSession, InitStatus, InitializeConfig, InstallPlugin,
         LibrariesRelatedTags, Library, LibraryAdd, LibraryDeleteRequest, LibraryModify,
         LibraryPath, LibraryQueryRequest, LibraryType, LogFileInfo, Metadata, MetadataExtend,
-        MetadataQueryKey, Permission, PermissionAddRequest, PluginQueryItem, PluginQueryRequest,
-        PushResponse, Resource, ResourceAddRequest, ResourceModifyRequest, ResourceQueryRequest,
-        Role, RoleAddRequest, RoleLinkPermissionAddRequest, ScannerInfo, ScannerStatus,
-        ScannerTaskAddRequest, SearchRequest, SystemInfo, SystemLogRequest, SystemLogResponse, Tag,
-        TagAddRequest, TagCatalogEntry, TagGroup, TagGroupAddRequest, TagGroupDeleteRequest,
-        TagGroupQueryRequest, TagQueryRequest, User, UserLogin, UserQueryRequest, UserResp,
-        UserRoleAddRequest, UserSignUp,
+        MetadataQueryKey, Permission, PermissionAddRequest, PluginHealth, PluginQueryItem,
+        PluginQueryRequest, PushResponse, Resource, ResourceAddRequest, ResourceModifyRequest,
+        ResourceQueryRequest, Role, RoleAddRequest, RoleLinkPermissionAddRequest, ScannerInfo,
+        ScannerStatus, ScannerTaskAddRequest, SearchRequest, SystemInfo, SystemLogRequest,
+        SystemLogResponse, Tag, TagAddRequest, TagCatalogEntry, TagGroup, TagGroupAddRequest,
+        TagGroupDeleteRequest, TagGroupQueryRequest, TagQueryRequest, User, UserLogin,
+        UserQueryRequest, UserResp, UserRoleAddRequest, UserSignUp,
     },
 };
 
@@ -380,6 +380,14 @@ impl Api for IpcApi {
     }
 
     fn plugin_query(&self, _params: PluginQueryRequest) -> ApiFuture<'_, Vec<PluginQueryItem>> {
+        Box::pin(async {
+            Err(SdkError::Internal(
+                "IPC transport not implemented yet".into(),
+            ))
+        })
+    }
+
+    fn plugin_health(&self, _name: String) -> ApiFuture<'_, PluginHealth> {
         Box::pin(async {
             Err(SdkError::Internal(
                 "IPC transport not implemented yet".into(),

@@ -1190,6 +1190,29 @@ paths:
         "200":
           description: Plugin disabled
 
+  /api/plugin/{plugin}/health:
+    get:
+      tags: [Plugin]
+      summary: Get plugin health
+      operationId: pluginHealth
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: plugin
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Plugin health status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_PluginHealth"
+        "404":
+          description: Plugin not found
+
   /api/plugin/{plugin}/reload:
     post:
       tags: [Plugin]
@@ -1445,6 +1468,15 @@ components:
         - type: object
           properties:
             data: {}
+
+    Message_PluginHealth:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/MessageEnvelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/PluginHealth"
 
     Message_PluginQueryItemArray:
       type: object
@@ -1907,6 +1939,19 @@ components:
           type: array
           items:
             type: integer
+
+    PluginHealth:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [ok, warning, error, stopped]
+        message:
+          type: string
+          nullable: true
+        metrics:
+          type: string
+          nullable: true
 
     PluginQueryItem:
       type: object
