@@ -1067,22 +1067,73 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
+  /api/plugin/query:
+    get:
+      tags: [Plugin]
+      summary: Query plugins
+      operationId: pluginQuery
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: name
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          description: Filter by enabled, disabled, or invalid state.
+          schema:
+            type: string
+        - name: plugin_type
+          in: query
+          description: Filter by builtin, external, or invalid plugin type.
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of plugins (paginated)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_PluginQueryItemArray"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
   /api/plugin/install:
     post:
       tags: [Plugin]
-      summary: Install a plugin (not implemented)
+      summary: Install a plugin from a URL or uploaded package
       operationId: pluginInstall
       security:
         - ApiKeyAuth: []
+      parameters:
+        - name: url
+          in: query
+          required: false
+          description: Download the plugin package from this URL. When omitted, the request body is treated as a tar.gz package.
+          schema:
+            type: string
+            format: uri
       requestBody:
-        required: true
+        required: false
         content:
-          application/json:
+          application/octet-stream:
             schema:
-              $ref: "#/components/schemas/InstallPluginParams"
+              type: string
+              format: binary
       responses:
-        "501":
-          description: Not implemented
+        "200":
+          description: Plugin installed and registered
+        "409":
+          description: Plugin already installed
 
   /api/plugin/uninstall:
     post:
@@ -1369,6 +1420,17 @@ components:
         - type: object
           properties:
             data: {}
+
+    Message_PluginQueryItemArray:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/MessageEnvelope"
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: "#/components/schemas/PluginQueryItem"
 
     Message_String:
       type: object
@@ -1821,10 +1883,25 @@ components:
           items:
             type: integer
 
-    InstallPluginParams:
+    PluginQueryItem:
       type: object
       properties:
-        url:
+        name:
+          type: string
+        version:
+          type: string
+        description:
+          type: string
+        author:
+          type: string
+        email:
+          type: string
+        enabled:
+          type: boolean
+        plugin_type:
+          type: string
+          enum: [builtin, external, invalid]
+        error:
           type: string
           nullable: true
 

@@ -92,6 +92,16 @@ pub enum LazyLoadPlugin {
     },
 }
 
+impl LazyLoadPlugin {
+    pub fn name(&self) -> &PluginName {
+        match self {
+            Self::BuiltinPlugin { name, .. }
+            | Self::ExternalPlugin { name, .. }
+            | Self::InvalidPlugin { name, .. } => name,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct WasmUiExtensionRaw {
     pub path: PathBuf,

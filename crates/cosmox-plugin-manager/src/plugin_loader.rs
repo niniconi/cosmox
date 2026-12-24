@@ -1035,6 +1035,19 @@ impl PluginLoader {
         }]
     }
 
+    /// Add or replace a lazy-loaded plugin in the discovery registry.
+    pub fn register_lazy_plugin(&mut self, lz_plugin: LazyLoadPlugin) {
+        let name = lz_plugin.name().clone();
+        if let Some(&index) = self.lazy_load_plugins_names.get(&name) {
+            self.lazy_load_plugins_list[index] = lz_plugin;
+            return;
+        }
+
+        let index = self.lazy_load_plugins_list.len();
+        self.lazy_load_plugins_list.push(lz_plugin);
+        self.lazy_load_plugins_names.insert(name, index);
+    }
+
     /// Pre-discover external plugins from the plugin directory.
     ///
     /// Scans each subdirectory under `path` for plugin manifests (`about.yaml`)

@@ -398,14 +398,14 @@ impl PluginManager {
         }
     }
 
-    async fn extract_plugin<P: AsRef<Path>>(archive_path: &P) -> Result<PathBuf, PluginError> {
-        let dst_path = PathBuf::from(
-            Configuration::get_global_configuration()
-                .cosmox
-                .plugin
-                .path
-                .as_str(),
-        );
+    async fn extract_plugin<P: AsRef<Path>, D: AsRef<Path>>(
+        archive_path: &P,
+        dst_path: D,
+    ) -> Result<PathBuf, PluginError> {
+        let dst_path = dst_path.as_ref().to_path_buf();
+        std::fs::create_dir_all(&dst_path)
+            .inspect_err(|err| log::error!("{err}"))
+            .map_err(|err| PluginError::FileSystemError(err.to_string()))?;
 
         cosmox_plugin_packager::unpack(archive_path, dst_path)
             .inspect_err(|err| log::error!("{err}"))
@@ -485,18 +485,67 @@ impl PluginManager {
 
         log::info!("Plugin tarball successfully saved at {:?}", tmp_path);
 
-        let _plugin_path = PluginManager::extract_plugin(&tmp_path).await?;
+        let plugin_root = PathBuf::from(
+            Configuration::get_global_configuration()
+                .cosmox
+                .plugin
+                .path
+                .as_str(),
+        );
+        let staging_root =
+            plugin_root.join(format!(".staging-{}-{}", std::process::id(), timestamp));
+
+        let staged_plugin_path = match PluginManager::extract_plugin(&tmp_path, &staging_root).await
+        {
+            Ok(path) => path,
+            Err(err) => {
+                let _ = tokio::fs::remove_file(&tmp_path).await;
+                return Err(err);
+            }
+        };
+        let _ = tokio::fs::remove_file(&tmp_path).await;
 
         log::info!("Unpack plugin archive successfully.");
 
-        let _plugin_manager = PluginManager::get_plugin_manager_mut();
+        let registration = async {
+            let (lz_plugin, final_path, name) = {
+                let mut plugin_manager = PluginManager::get_plugin_manager_mut();
+                let mut lz_plugin = plugin_manager
+                    .plugin_loader
+                    .pre_load_plugin_from_path(&staged_plugin_path)?;
+                let name = lz_plugin.name().clone();
 
-        // plugin_manager.plugin_loader.load_plugin(lz_plugin)
-        // let plugin = plugin_loader::load(plugin_path)?;
-        // let id = usize::from(plugin.id());
-        // PluginManager::get_plugin_manager_mut().plugins[id] = Some(plugin);
+                if plugin_manager
+                    .plugin_loader
+                    .lazy_load_plugins_names
+                    .contains_key(&name)
+                {
+                    return Err(PluginError::AlreadyInstalled(name.to_string()));
+                }
 
-        Ok(())
+                let final_path = plugin_root.join(name.to_string());
+                if final_path.exists() {
+                    return Err(PluginError::AlreadyInstalled(name.to_string()));
+                }
+
+                if let LazyLoadPlugin::ExternalPlugin { path, .. } = &mut lz_plugin {
+                    *path = final_path.clone();
+                }
+                (lz_plugin, final_path, name)
+            };
+
+            tokio::fs::rename(&staged_plugin_path, &final_path).await?;
+
+            let mut plugin_manager = PluginManager::get_plugin_manager_mut();
+            plugin_manager.plugin_loader.register_lazy_plugin(lz_plugin);
+            log::info!("Installed plugin {name}");
+
+            Ok(())
+        }
+        .await;
+
+        let _ = tokio::fs::remove_dir_all(&staging_root).await;
+        registration
     }
 
     /// Uninstall a plugin (placeholder).
