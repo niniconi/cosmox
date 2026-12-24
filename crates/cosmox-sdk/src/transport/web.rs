@@ -244,7 +244,12 @@ fn build_page_query<T: serde::Serialize>(params: &T) -> String {
 }
 
 fn classify_reqwest_error(e: reqwest::Error) -> SdkError {
-    if e.is_connect() || e.is_timeout() {
+    #[cfg(not(target_family = "wasm"))]
+    let connection_failure = e.is_connect() || e.is_timeout();
+    #[cfg(target_family = "wasm")]
+    let connection_failure = e.is_request() || e.is_timeout();
+
+    if connection_failure {
         SdkError::ConnectionFailed(e.to_string())
     } else if let Some(status) = e.status() {
         if status.as_u16() == 401 {
@@ -276,12 +281,19 @@ fn check_status(resp: &reqwest::Response) -> Result<(), SdkError> {
 
 impl Api for HttpApi {
     fn new(hostname: &'static str, port: u16) -> Self {
+        #[cfg(not(target_family = "wasm"))]
+        let client = reqwest::Client::builder()
+            .cookie_store(true)
+            .build()
+            .expect("reqwest Client::builder()");
+        // Browser cookies are managed by the browser and reqwest's cookie store
+        // builder is native-only.
+        #[cfg(target_family = "wasm")]
+        let client = reqwest::Client::new();
+
         Self {
             base_url: format!("http://{hostname}:{port}/api"),
-            client: reqwest::Client::builder()
-                .cookie_store(true)
-                .build()
-                .expect("reqwest Client::builder()"),
+            client,
             token: Mutex::new(None),
         }
     }

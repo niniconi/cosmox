@@ -1,7 +1,14 @@
 use std::pin::Pin;
 
-/// Shorthand for a pinned, boxed, `Send` future returned by API methods.
+/// Shorthand for a pinned, boxed future returned by API methods.
+///
+/// `reqwest`'s browser response is not `Send`, so wasm futures cannot carry the
+/// native `Send` bound.
+#[cfg(not(target_family = "wasm"))]
 type ApiFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, SdkError>> + Send + 'a>>;
+
+#[cfg(target_family = "wasm")]
+type ApiFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, SdkError>> + 'a>>;
 
 use crate::types::{
     DeviceQueryRequest, DeviceSession, InitStatus, InitializeConfig, InstallPlugin,
