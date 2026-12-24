@@ -1135,52 +1135,60 @@ paths:
         "409":
           description: Plugin already installed
 
-  /api/plugin/uninstall:
+  /api/plugin/{plugin}/uninstall:
     post:
       tags: [Plugin]
-      summary: Uninstall a plugin (not implemented)
+      summary: Uninstall a plugin
       operationId: pluginUninstall
       security:
         - ApiKeyAuth: []
+      parameters:
+        - name: plugin
+          in: path
+          required: true
+          schema:
+            type: string
       responses:
-        "501":
-          description: Not implemented
+        "200":
+          description: Plugin uninstalled
+        "400":
+          description: Builtin plugins cannot be uninstalled
+        "404":
+          description: Plugin not found
 
-  /api/plugin/{id}/enable:
+  /api/plugin/{plugin}/enable:
     post:
       tags: [Plugin]
-      summary: Enable a plugin (not implemented)
+      summary: Enable a plugin
       operationId: pluginEnable
       security:
         - ApiKeyAuth: []
       parameters:
-        - name: id
+        - name: plugin
           in: path
           required: true
           schema:
-            type: integer
-            format: int64
+            type: string
       responses:
-        "501":
-          description: Not implemented
+        "200":
+          description: Plugin enabled
 
-  /api/plugin/{id}/disable:
+  /api/plugin/{plugin}/disable:
     post:
       tags: [Plugin]
-      summary: Disable a plugin (not implemented)
+      summary: Disable a plugin
       operationId: pluginDisable
       security:
         - ApiKeyAuth: []
       parameters:
-        - name: id
+        - name: plugin
           in: path
           required: true
           schema:
-            type: integer
-            format: int64
+            type: string
       responses:
-        "501":
-          description: Not implemented
+        "200":
+          description: Plugin disabled
 
   # ──────────────── Metadata ────────────────
   /api/metadata/{rid}:

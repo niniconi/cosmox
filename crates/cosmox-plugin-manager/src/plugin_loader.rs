@@ -1035,6 +1035,27 @@ impl PluginLoader {
         }]
     }
 
+    pub fn get_lazy_plugin(&self, name: &PluginName) -> Option<&LazyLoadPlugin> {
+        let index = self.lazy_load_plugins_names.get(name)?;
+        self.lazy_load_plugins_list.get(*index)
+    }
+
+    pub fn remove_lazy_plugin(&mut self, name: &PluginName) -> Option<LazyLoadPlugin> {
+        let index = self.lazy_load_plugins_names.remove(name)?;
+        let removed = self.lazy_load_plugins_list.remove(index);
+        for stored_index in self.lazy_load_plugins_names.values_mut() {
+            if *stored_index > index {
+                *stored_index -= 1;
+            }
+        }
+        for stored_index in self.enabled_ref_lz_plugins.values_mut() {
+            if *stored_index > index {
+                *stored_index -= 1;
+            }
+        }
+        Some(removed)
+    }
+
     /// Add or replace a lazy-loaded plugin in the discovery registry.
     pub fn register_lazy_plugin(&mut self, lz_plugin: LazyLoadPlugin) {
         let name = lz_plugin.name().clone();

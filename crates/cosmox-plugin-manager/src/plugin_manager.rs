@@ -51,6 +51,9 @@ pub enum PluginError {
     #[error("Plugin '{0}' is already installed.")]
     AlreadyInstalled(String),
 
+    #[error("Builtin plugin '{0}' cannot be uninstalled.")]
+    BuiltinPlugin(String),
+
     #[error("Plugin failed to load: {0}")]
     LoadFailed(#[from] PluginLoadError),
 
@@ -548,8 +551,60 @@ impl PluginManager {
         registration
     }
 
-    /// Uninstall a plugin (placeholder).
-    pub fn uninstall() {}
+    /// Uninstall a plugin and remove its files.
+    pub async fn uninstall(plugin: PluginName) -> Result<(), PluginError> {
+        let enabled = {
+            let plugin_manager = PluginManager::get_plugin_manager();
+            plugin_manager
+                .stat
+                .enabled_plugins
+                .iter()
+                .any(|state| state.name == plugin)
+        };
+        if enabled {
+            PluginManager::disable(plugin.clone()).await?;
+        }
+
+        let lazy_plugin = {
+            let mut plugin_manager = PluginManager::get_plugin_manager_mut();
+            let Some(lazy_plugin) = plugin_manager.plugin_loader.get_lazy_plugin(&plugin) else {
+                return Err(PluginError::NotFound(plugin.to_string()));
+            };
+            if matches!(lazy_plugin, LazyLoadPlugin::BuiltinPlugin { .. }) {
+                return Err(PluginError::BuiltinPlugin(plugin.to_string()));
+            }
+            plugin_manager
+                .plugin_loader
+                .remove_lazy_plugin(&plugin)
+                .ok_or_else(|| PluginError::NotFound(plugin.to_string()))?
+        };
+
+        let plugin_path = match lazy_plugin {
+            LazyLoadPlugin::ExternalPlugin { path, .. } => path,
+            LazyLoadPlugin::InvalidPlugin { .. } => PathBuf::from(
+                Configuration::get_global_configuration()
+                    .cosmox
+                    .plugin
+                    .path
+                    .as_str(),
+            )
+            .join(plugin.to_string()),
+            LazyLoadPlugin::BuiltinPlugin { .. } => {
+                return Err(PluginError::BuiltinPlugin(plugin.to_string()));
+            }
+        };
+
+        if plugin_path.exists() {
+            tokio::fs::remove_dir_all(&plugin_path)
+                .await
+                .inspect_err(|err| log::error!("{err}"))
+                .map_err(|err| PluginError::FileSystemError(err.to_string()))?;
+        }
+
+        PluginManager::store_plugin_manager_stat().await?;
+        log::info!("Uninstalled plugin {plugin}");
+        Ok(())
+    }
 
     /// Check plugin health (placeholder).
     pub fn check() {}

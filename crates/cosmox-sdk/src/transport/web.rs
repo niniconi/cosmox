@@ -619,8 +619,8 @@ impl Api for HttpApi {
         })
     }
 
-    fn plugin_uninstall(&self, _name: String) -> ApiFuture<'_, ()> {
-        Box::pin(async move { self.post_path("/plugin/uninstall").await })
+    fn plugin_uninstall(&self, name: String) -> ApiFuture<'_, ()> {
+        Box::pin(async move { self.post_path(&format!("/plugin/{name}/uninstall")).await })
     }
 
     fn plugin_enable(&self, name: String) -> ApiFuture<'_, ()> {

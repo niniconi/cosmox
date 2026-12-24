@@ -1,5 +1,5 @@
 use actix_web::{
-    HttpResponse, Responder, get, post,
+    Responder, get, post,
     web::{self, Payload},
 };
 use cosmox_backend_api::{
@@ -23,6 +23,7 @@ actix_web_error! {
         Unauthorized => {code: 403},
         Disabled() => {code: 403},
         AlreadyInstalled() => {code: 409},
+        BuiltinPlugin() => {code: 400},
         LoadFailed() => {code: 500},
         WasmError() => {code: 500},
         IoError() => {code: 500},
@@ -47,9 +48,15 @@ pub async fn install_plugin(
     )
 }
 
-#[post("/uninstall")]
-pub async fn uninstall_plugin(_ctx: web::ReqData<Context<'_>>) -> impl Responder {
-    HttpResponse::NotImplemented().body("Uninstall plugin api is not yet implemented.")
+#[post("/{plugin}/uninstall")]
+pub async fn uninstall_plugin(
+    ctx: web::ReqData<Context<'_>>,
+    plugin: web::Path<String>,
+) -> impl Responder {
+    into_message!(
+        api::plugin::uninstall_plugin(&mut ctx.into_inner(), PluginName::new(plugin.into_inner()))
+            .await
+    )
 }
 
 #[post("/{plugin}/enable")]

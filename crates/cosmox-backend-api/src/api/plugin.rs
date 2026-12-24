@@ -50,9 +50,12 @@ where
     }
 }
 
-pub async fn uninstall_plugin(ctx: &mut Context<'_>) -> Result<(), PluginError> {
+pub async fn uninstall_plugin(
+    ctx: &mut Context<'_>,
+    plugin: PluginName,
+) -> Result<Message<()>, ApiError<PluginError>> {
     ctx.access_ctx.endpoint = api::Endpoint::UninstallPlugin;
-    unimplemented!("Uninstall plugin api is not yet implemented.")
+    Message::from_service(ctx, PluginManager::uninstall(plugin)).await
 }
 
 pub async fn enable_plugin(
