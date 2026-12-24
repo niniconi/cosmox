@@ -90,6 +90,7 @@ pub enum Endpoint {
     UninstallPlugin,
     EnablePlugin,
     DisablePlugin,
+    ReloadPlugin,
     PluginInfo,
     QueryPlugin,
 

@@ -122,6 +122,7 @@ pub trait Api {
     fn plugin_uninstall(&self, name: String) -> ApiFuture<'_, ()>;
     fn plugin_enable(&self, name: String) -> ApiFuture<'_, ()>;
     fn plugin_disable(&self, name: String) -> ApiFuture<'_, ()>;
+    fn plugin_reload(&self, name: String) -> ApiFuture<'_, ()>;
 
     fn scanner_scan(&self, lid: u64) -> ApiFuture<'_, String>;
     fn scanner_scan_all(&self) -> ApiFuture<'_, String>;

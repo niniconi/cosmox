@@ -74,6 +74,14 @@ pub async fn disable_plugin(
     Message::from_service(ctx, PluginManager::disable(plugin)).await
 }
 
+pub async fn reload_plugin(
+    ctx: &mut Context<'_>,
+    plugin: PluginName,
+) -> Result<Message<()>, ApiError<PluginError>> {
+    ctx.access_ctx.endpoint = api::Endpoint::ReloadPlugin;
+    Message::from_service(ctx, PluginManager::reload(plugin)).await
+}
+
 pub async fn info(ctx: &mut Context<'_>) -> Result<Message<String>, ApiError<PluginError>> {
     ctx.access_ctx.endpoint = api::Endpoint::PluginInfo;
     Message::from_service(ctx, async {

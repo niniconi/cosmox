@@ -26,12 +26,14 @@ pub use super::plugin_loader::bindings::cosmox::plugin::context as bindings_cont
 pub use super::plugin_loader::bindings::cosmox::plugin::cosmox_types as bindings_cosmox_types;
 
 use crate::{
-    plugin_lifecycle::plugin_wasm_lifecycle,
+    plugin_lifecycle::{PluginLifecycleHook, plugin_wasm_lifecycle},
     plugin_loader::{
         ComponentRunStates, CondRegistration, CosmoxPluginData, PluginLoadError, PluginLoader,
         bindings,
     },
-    types::{LazyLoadPlugin, PluginName, PluginWasmId, PluginWasmName, WasmComponent},
+    types::{
+        LazyLoadPlugin, Plugin, PluginName, PluginRaw, PluginWasmId, PluginWasmName, WasmComponent,
+    },
 };
 
 use wasmtime_wasi::WasiCtxBuilder;
@@ -392,12 +394,82 @@ impl PluginManager {
             .await
             .unwrap();
 
-            plugin_wasm_lifecycle(&mut store, instance).await;
+            if let Err(err) =
+                plugin_wasm_lifecycle(&mut store, &instance, PluginLifecycleHook::Load).await
+            {
+                log::error!("Plugin {wasm_id} load lifecycle failed: {err}");
+            }
+            if let Err(err) =
+                plugin_wasm_lifecycle(&mut store, &instance, PluginLifecycleHook::Enable).await
+            {
+                log::error!("Plugin {wasm_id} enable lifecycle failed: {err}");
+            }
 
             {
                 let mut cache = SHARE.lock().unwrap();
                 cache.put(wasm_id, store);
             }
+        }
+    }
+
+    async fn call_plugin_lifecycle(
+        plugin: &Plugin,
+        hook: PluginLifecycleHook,
+    ) -> Result<(), PluginError> {
+        let engine = PluginManager::get_wasm_engine();
+        let wasm_components = match plugin.as_ref() {
+            PluginRaw::ExternalPlugin {
+                wasm_extensions: Some(extensions),
+                ..
+            } => extensions.values().cloned().collect::<Vec<_>>(),
+            _ => Vec::new(),
+        };
+
+        for wasm_component in wasm_components {
+            let wasm_id = wasm_component.id;
+            let mut store = {
+                let mut cache = SHARE.lock().unwrap();
+                cache.pop(&wasm_id).unwrap_or_else(|| {
+                    PluginManager::init_wasm_store_fn(engine.clone(), wasm_component.clone())
+                })
+            };
+
+            let instance = bindings::PluginHostWorld::instantiate_async(
+                &mut store,
+                &wasm_component.component,
+                &wasm_component.linker,
+            )
+            .await
+            .map_err(|err| {
+                PluginError::WasmError(wasm_component.name.to_string(), err.to_string())
+            })?;
+
+            let result = plugin_wasm_lifecycle(&mut store, &instance, hook).await;
+
+            {
+                let mut cache = SHARE.lock().unwrap();
+                cache.put(wasm_id, store);
+            }
+
+            if let Err(err) = result {
+                return Err(PluginError::WasmError(wasm_component.name.to_string(), err));
+            }
+        }
+
+        Ok(())
+    }
+
+    async fn rollback_enable(plugin: &PluginName) {
+        {
+            let mut plugin_manager = PluginManager::get_plugin_manager_mut();
+            plugin_manager.plugin_loader.unload_plugin(plugin);
+            plugin_manager
+                .stat
+                .enabled_plugins
+                .retain(|state| state.name != plugin.clone());
+        }
+        if let Err(err) = PluginManager::store_plugin_manager_stat().await {
+            log::error!("Failed to persist plugin state after rollback: {err}");
         }
     }
 
@@ -640,10 +712,22 @@ impl PluginManager {
                 .plugin_loader
                 .load_enabled_plugin(plugin.clone())?;
 
-            plugin_manager
-                .stat
-                .enabled_plugins
-                .push(PluginState { name: plugin });
+            plugin_manager.stat.enabled_plugins.push(PluginState {
+                name: plugin.clone(),
+            });
+        }
+
+        if let Err(err) =
+            Self::call_plugin_lifecycle(&loaded_plugin, PluginLifecycleHook::Load).await
+        {
+            Self::rollback_enable(&plugin).await;
+            return Err(err);
+        }
+        if let Err(err) =
+            Self::call_plugin_lifecycle(&loaded_plugin, PluginLifecycleHook::Enable).await
+        {
+            Self::rollback_enable(&plugin).await;
+            return Err(err);
         }
 
         loaded_plugin.enable();
@@ -665,26 +749,91 @@ impl PluginManager {
     /// * `Err(PluginError)` - Plugin not found.
     #[inline]
     pub async fn disable(plugin: PluginName) -> Result<(), PluginError> {
+        let loaded_plugin = {
+            let plugin_manager = PluginManager::get_plugin_manager();
+            plugin_manager
+                .plugin_loader
+                .plugin_names
+                .get(&plugin)
+                .copied()
+                .and_then(|id| plugin_manager.plugin_loader.get_plugin(id))
+        };
+        let Some(loaded_plugin) = loaded_plugin else {
+            log::error!("Failed disable plugin {plugin}: Not found");
+            return Err(PluginError::NotFound(plugin.to_string()));
+        };
+
+        if let Err(err) =
+            Self::call_plugin_lifecycle(&loaded_plugin, PluginLifecycleHook::Disable).await
+        {
+            log::error!("Plugin {plugin} disable lifecycle failed: {err}");
+        }
+        if let Err(err) =
+            Self::call_plugin_lifecycle(&loaded_plugin, PluginLifecycleHook::Unload).await
+        {
+            log::error!("Plugin {plugin} unload lifecycle failed: {err}");
+        }
+
         {
             let mut plugin_manager = PluginManager::get_plugin_manager_mut();
-
             if plugin_manager
                 .plugin_loader
                 .unload_plugin(&plugin)
                 .is_none()
             {
-                log::error!("Failed disable plugin {plugin}: Not found");
                 return Err(PluginError::NotFound(plugin.to_string()));
             }
-
             plugin_manager
                 .stat
                 .enabled_plugins
                 .retain(|x| x.name != plugin);
-
-            log::info!("Disabled plugin {plugin}");
         }
 
+        Self::store_plugin_manager_stat().await?;
+        log::info!("Disabled plugin {plugin}");
+
+        Ok(())
+    }
+
+    /// Reload a plugin from disk.
+    ///
+    /// Enabled plugins go through disable and enable so their lifecycle hooks
+    /// run again. Disabled plugins only refresh their discovery metadata.
+    pub async fn reload(plugin: PluginName) -> Result<(), PluginError> {
+        let enabled = {
+            let plugin_manager = PluginManager::get_plugin_manager();
+            plugin_manager
+                .stat
+                .enabled_plugins
+                .iter()
+                .any(|state| state.name == plugin)
+        };
+
+        if enabled {
+            Self::disable(plugin.clone()).await?;
+            return Self::enable(plugin).await;
+        }
+
+        let plugin_path = PathBuf::from(
+            Configuration::get_global_configuration()
+                .cosmox
+                .plugin
+                .path
+                .as_str(),
+        )
+        .join(plugin.to_string());
+        {
+            let mut plugin_manager = PluginManager::get_plugin_manager_mut();
+            let lazy_plugin = plugin_manager
+                .plugin_loader
+                .pre_load_plugin_from_path(&plugin_path)?;
+            if lazy_plugin.name() != &plugin {
+                return Err(PluginError::NotFound(plugin.to_string()));
+            }
+            plugin_manager
+                .plugin_loader
+                .register_lazy_plugin(lazy_plugin);
+        }
         Self::store_plugin_manager_stat().await?;
 
         Ok(())

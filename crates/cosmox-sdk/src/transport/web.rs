@@ -631,6 +631,10 @@ impl Api for HttpApi {
         Box::pin(async move { self.post_path(&format!("/plugin/{name}/disable")).await })
     }
 
+    fn plugin_reload(&self, name: String) -> ApiFuture<'_, ()> {
+        Box::pin(async move { self.post_path(&format!("/plugin/{name}/reload")).await })
+    }
+
     fn scanner_scan(&self, lid: u64) -> ApiFuture<'_, String> {
         Box::pin(async move { self.post_path(&format!("/scanner/scan/{lid}")).await })
     }

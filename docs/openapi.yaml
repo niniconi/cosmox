@@ -1190,6 +1190,23 @@ paths:
         "200":
           description: Plugin disabled
 
+  /api/plugin/{plugin}/reload:
+    post:
+      tags: [Plugin]
+      summary: Reload a plugin from disk
+      operationId: pluginReload
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: plugin
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Plugin reloaded
+
   # ──────────────── Metadata ────────────────
   /api/metadata/{rid}:
     get:

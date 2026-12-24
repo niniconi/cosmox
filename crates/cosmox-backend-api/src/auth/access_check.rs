@@ -39,9 +39,10 @@ fn check_permissions(
 
         Endpoint::InstallPlugin => perm_iter.any(|x| x.name == "Plugin.Install"),
         Endpoint::UninstallPlugin => perm_iter.any(|x| x.name == "Plugin.Uninstall"),
-        Endpoint::EnablePlugin | Endpoint::DisablePlugin | Endpoint::PluginInfo => {
-            perm_iter.any(|x| x.name == "Plugin.Manage")
-        }
+        Endpoint::EnablePlugin
+        | Endpoint::DisablePlugin
+        | Endpoint::ReloadPlugin
+        | Endpoint::PluginInfo => perm_iter.any(|x| x.name == "Plugin.Manage"),
 
         Endpoint::Register => perm_iter.any(|x| x.name == "User.Create"),
         Endpoint::DeleteUser { .. } => {

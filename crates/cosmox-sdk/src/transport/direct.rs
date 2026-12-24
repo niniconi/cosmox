@@ -389,6 +389,14 @@ impl Api for DirectApi {
         })
     }
 
+    fn plugin_reload(&self, _name: String) -> ApiFuture<'_, ()> {
+        Box::pin(async {
+            Err(SdkError::Internal(
+                "Direct transport not implemented yet".into(),
+            ))
+        })
+    }
+
     fn scanner_scan(&self, _lid: u64) -> ApiFuture<'_, String> {
         Box::pin(async {
             Err(SdkError::Internal(
