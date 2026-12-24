@@ -970,6 +970,7 @@ impl PluginManager {
     ///
     /// # Example
     /// ```rust
+    /// use cosmox_plugin_manager::plugin_manager::PluginManager;
     /// let engine = PluginManager::get_wasm_engine();
     /// ```
     #[inline]

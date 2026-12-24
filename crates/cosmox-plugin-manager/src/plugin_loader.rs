@@ -364,10 +364,10 @@ impl Clone for PluginLoader {
 
 impl PluginLoader {
     fn alloc_plugin_id(&mut self) -> Result<PluginId, PluginLoadError> {
-        for idx in 0..PLUGIN_ID_BITMAP_SIZE {
-            let offset = self.plugin_ids_bitmap[idx].trailing_ones();
+        for (idx, bitmap) in self.plugin_ids_bitmap.iter_mut().enumerate() {
+            let offset = bitmap.trailing_ones();
             if offset < 64 {
-                self.plugin_ids_bitmap[idx] |= 1 << offset;
+                *bitmap |= 1 << offset;
                 return Ok(PluginId::new(idx as u64 * 64 + offset as u64));
             }
         }
@@ -380,10 +380,10 @@ impl PluginLoader {
     }
 
     fn alloc_plugin_wasm_id(&mut self) -> Result<PluginWasmId, PluginLoadError> {
-        for idx in 0..PLUGIN_WASM_ID_BITMAP_SIZE {
-            let offset = self.wasm_components_ids_bitmap[idx].trailing_ones();
+        for (idx, bitmap) in self.wasm_components_ids_bitmap.iter_mut().enumerate() {
+            let offset = bitmap.trailing_ones();
             if offset < 64 {
-                self.wasm_components_ids_bitmap[idx] |= 1 << offset;
+                *bitmap |= 1 << offset;
                 return Ok(PluginWasmId::new(idx as u64 * 64 + offset as u64));
             }
         }
