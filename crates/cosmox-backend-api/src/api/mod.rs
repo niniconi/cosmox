@@ -94,6 +94,7 @@ pub enum Endpoint {
     PluginHealth,
     GetPluginConfig,
     SetPluginConfig,
+    ExecutePluginCommand,
     PluginInfo,
     QueryPlugin,
 

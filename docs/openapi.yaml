@@ -1257,6 +1257,29 @@ paths:
         "200":
           description: Plugin configuration updated
 
+  /api/plugin/{plugin}/command:
+    post:
+      tags: [Plugin]
+      summary: Execute a plugin command
+      operationId: pluginCommand
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: plugin
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PluginCommandRequest"
+      responses:
+        "200":
+          description: Command completed
+
   /api/plugin/{plugin}/reload:
     post:
       tags: [Plugin]
@@ -1992,6 +2015,17 @@ components:
           type: array
           items:
             type: integer
+
+    PluginCommandRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        args:
+          type: array
+          items:
+            type: string
 
     PluginConfigRequest:
       type: object

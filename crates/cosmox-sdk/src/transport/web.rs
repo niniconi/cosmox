@@ -625,6 +625,21 @@ impl Api for HttpApi {
         })
     }
 
+    fn plugin_command(
+        &self,
+        name: String,
+        command: String,
+        args: Vec<String>,
+    ) -> ApiFuture<'_, ()> {
+        Box::pin(async move {
+            self.post(
+                &format!("/plugin/{name}/command"),
+                &serde_json::json!({ "name": command, "args": args }),
+            )
+            .await
+        })
+    }
+
     fn plugin_install(&self, payload: InstallPlugin) -> ApiFuture<'_, String> {
         Box::pin(async move {
             match payload {

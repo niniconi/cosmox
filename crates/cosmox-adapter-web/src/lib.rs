@@ -150,6 +150,7 @@ pub fn server(
                             .service(plugin_controller::plugin_health)
                             .service(plugin_controller::get_plugin_config)
                             .service(plugin_controller::set_plugin_config)
+                            .service(plugin_controller::execute_plugin_command)
                             .service(plugin_controller::query_plugins)
                             .service(plugin_controller::info),
                     )

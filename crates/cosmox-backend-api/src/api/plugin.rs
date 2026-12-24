@@ -27,6 +27,13 @@ pub struct PluginConfigRequest {
     pub settings: String,
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+pub struct PluginCommandRequest {
+    pub name: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+}
+
 #[page_helper]
 #[derive(Debug, Deserialize)]
 pub struct PluginQueryRequest {
@@ -85,6 +92,19 @@ pub async fn plugin_health(
 ) -> Result<Message<PluginHealth>, ApiError<PluginError>> {
     ctx.access_ctx.endpoint = api::Endpoint::PluginHealth;
     Message::from_service(ctx, PluginManager::check(plugin)).await
+}
+
+pub async fn execute_plugin_command(
+    ctx: &mut Context<'_>,
+    plugin: PluginName,
+    payload: PluginCommandRequest,
+) -> Result<Message<()>, ApiError<PluginError>> {
+    ctx.access_ctx.endpoint = api::Endpoint::ExecutePluginCommand;
+    Message::from_service(
+        ctx,
+        PluginManager::execute_command(plugin, payload.name, payload.args),
+    )
+    .await
 }
 
 pub async fn get_plugin_config(

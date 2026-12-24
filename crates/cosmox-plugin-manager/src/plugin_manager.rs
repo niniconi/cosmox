@@ -838,6 +838,59 @@ impl PluginManager {
         })
     }
 
+    pub async fn execute_command(
+        plugin: PluginName,
+        command_name: String,
+        args: Vec<String>,
+    ) -> Result<(), PluginError> {
+        let plugin_handle = Self::get_loaded_plugin(&plugin)?;
+        let wasm_components = Self::plugin_wasm_components(&plugin_handle);
+        if wasm_components.is_empty() {
+            return Err(PluginError::WasmError(
+                plugin.to_string(),
+                "Plugin has no wasm command handler".to_string(),
+            ));
+        }
+
+        let engine = Self::get_wasm_engine();
+        for wasm_component in wasm_components {
+            let wasm_id = wasm_component.id;
+            let mut store = {
+                let mut cache = SHARE.lock().unwrap();
+                cache.pop(&wasm_id).unwrap_or_else(|| {
+                    PluginManager::init_wasm_store_fn(engine.clone(), wasm_component.clone())
+                })
+            };
+            let instance = bindings::PluginHostWorld::instantiate_async(
+                &mut store,
+                &wasm_component.component,
+                &wasm_component.linker,
+            )
+            .await
+            .map_err(|err| {
+                PluginError::WasmError(wasm_component.name.to_string(), err.to_string())
+            })?;
+
+            let result = instance
+                .cosmox_plugin_command_handler()
+                .call_execute_command(&mut store, &command_name, &args)
+                .await
+                .map_err(|err| {
+                    PluginError::WasmError(wasm_component.name.to_string(), err.to_string())
+                })?;
+
+            {
+                let mut cache = SHARE.lock().unwrap();
+                cache.put(wasm_id, store);
+            }
+
+            if let bindings_cosmox_types::PluginResult::Err(err) = result {
+                return Err(PluginError::WasmError(wasm_component.name.to_string(), err));
+            }
+        }
+        Ok(())
+    }
+
     pub fn get_config(plugin: PluginName) -> Result<PluginConfig, PluginError> {
         let plugin_manager = PluginManager::get_plugin_manager();
         if plugin_manager
