@@ -18,8 +18,8 @@ use crate::{
 pub struct IpcApi;
 
 impl Api for IpcApi {
-    fn new(_hostname: &'static str, _port: u16) -> Self {
-        Self
+    fn new(_server_url: &str) -> Result<Self, SdkError> {
+        Ok(Self)
     }
 
     fn set_token(&mut self, _token: String) {}

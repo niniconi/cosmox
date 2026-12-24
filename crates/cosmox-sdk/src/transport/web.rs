@@ -1,6 +1,7 @@
 use std::sync::Mutex;
 
 use reqwest::header::{self, HeaderValue};
+use url::Url;
 
 use crate::{
     Api, ApiFuture,
@@ -25,12 +26,53 @@ use crate::{
 const NEW_TOKEN_HEADER: &str = "X-New-Token";
 
 pub struct HttpApi {
-    pub base_url: String,
+    base_url: String,
     client: reqwest::Client,
     token: Mutex<Option<String>>,
 }
 
 impl HttpApi {
+    /// Build a client from the server URL selected by the user.
+    ///
+    /// The URL may be a bare origin (`https://example.com:8443`) or include a
+    /// deployment prefix (`https://example.com/cosmox`). The `/api` suffix is
+    /// added here, so callers may also pass an already-normalized API URL
+    /// without duplicating it.
+    pub fn new(server_url: &str) -> Result<Self, SdkError> {
+        let base_url = normalize_api_base_url(server_url)?;
+        Ok(Self {
+            base_url,
+            client: Self::build_client(),
+            token: Mutex::new(None),
+        })
+    }
+
+    /// The normalized API base URL, including the `/api` scope.
+    pub fn api_url(&self) -> &str {
+        &self.base_url
+    }
+
+    /// The server root used for resources that are served outside `/api`.
+    pub fn root_url(&self) -> &str {
+        self.base_url.strip_suffix("/api").unwrap_or(&self.base_url)
+    }
+
+    fn build_client() -> reqwest::Client {
+        #[cfg(not(target_family = "wasm"))]
+        {
+            reqwest::Client::builder()
+                .cookie_store(true)
+                .build()
+                .expect("reqwest Client::builder()")
+        }
+        // Browser cookies are managed by the browser and reqwest's cookie store
+        // builder is native-only.
+        #[cfg(target_family = "wasm")]
+        {
+            reqwest::Client::new()
+        }
+    }
+
     /// RFC 7235 `Authorization: Bearer <token>`. The server's token extractor
     /// accepts both this and a bare token, but bare is deprecated there.
     fn auth_header(&self) -> Option<HeaderValue> {
@@ -224,6 +266,28 @@ impl HttpApi {
     }
 }
 
+fn normalize_api_base_url(address: &str) -> Result<String, SdkError> {
+    let url = Url::parse(address.trim())
+        .map_err(|e| SdkError::Internal(format!("Invalid server URL: {e}")))?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(SdkError::Internal(format!(
+            "Unsupported URL scheme '{}', expected http or https",
+            url.scheme()
+        )));
+    }
+    if url.host_str().is_none() {
+        return Err(SdkError::Internal(
+            "Server URL is missing a host".to_string(),
+        ));
+    }
+
+    let origin = url.origin().ascii_serialization();
+    let path = url.path().trim_end_matches('/');
+    let prefix = path.strip_suffix("/api").unwrap_or(path);
+    let prefix = prefix.trim_end_matches('/');
+    Ok(format!("{origin}{prefix}/api"))
+}
+
 fn build_page_query<T: serde::Serialize>(params: &T) -> String {
     let mut pairs: Vec<String> = Vec::new();
     if let Ok(serde_json::Value::Object(map)) = serde_json::to_value(params) {
@@ -280,22 +344,8 @@ fn check_status(resp: &reqwest::Response) -> Result<(), SdkError> {
 }
 
 impl Api for HttpApi {
-    fn new(hostname: &'static str, port: u16) -> Self {
-        #[cfg(not(target_family = "wasm"))]
-        let client = reqwest::Client::builder()
-            .cookie_store(true)
-            .build()
-            .expect("reqwest Client::builder()");
-        // Browser cookies are managed by the browser and reqwest's cookie store
-        // builder is native-only.
-        #[cfg(target_family = "wasm")]
-        let client = reqwest::Client::new();
-
-        Self {
-            base_url: format!("http://{hostname}:{port}/api"),
-            client,
-            token: Mutex::new(None),
-        }
+    fn new(server_url: &str) -> Result<Self, SdkError> {
+        HttpApi::new(server_url)
     }
 
     fn set_token(&mut self, token: String) {
@@ -688,5 +738,71 @@ impl Api for HttpApi {
 
     fn item_pull(&self, id: u64) -> ApiFuture<'_, Vec<u8>> {
         Box::pin(async move { self.get_vec(&format!("/item/{id}/pull")).await })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_api_base_url;
+
+    #[test]
+    fn api_and_root_urls_are_derived_from_server_url() {
+        let api = super::HttpApi::new("https://example.com/cosmox/").unwrap();
+        assert_eq!(api.api_url(), "https://example.com/cosmox/api");
+        assert_eq!(api.root_url(), "https://example.com/cosmox");
+    }
+
+    #[test]
+    fn root_url_appends_api() {
+        assert_eq!(
+            normalize_api_base_url("http://localhost:8080").unwrap(),
+            "http://localhost:8080/api"
+        );
+        assert_eq!(
+            normalize_api_base_url("https://example.com/").unwrap(),
+            "https://example.com/api"
+        );
+    }
+
+    #[test]
+    fn base_path_is_preserved_before_api() {
+        assert_eq!(
+            normalize_api_base_url("http://host:8080/baseUrl").unwrap(),
+            "http://host:8080/baseUrl/api"
+        );
+        assert_eq!(
+            normalize_api_base_url("https://example.com/cosmox/web/").unwrap(),
+            "https://example.com/cosmox/web/api"
+        );
+    }
+
+    #[test]
+    fn existing_api_suffix_is_not_duplicated() {
+        assert_eq!(
+            normalize_api_base_url("http://localhost:8080/base/api/").unwrap(),
+            "http://localhost:8080/base/api"
+        );
+        assert_eq!(
+            normalize_api_base_url("http://localhost:8080/api").unwrap(),
+            "http://localhost:8080/api"
+        );
+    }
+
+    #[test]
+    fn ipv6_and_default_ports_are_handled() {
+        assert_eq!(
+            normalize_api_base_url("https://[::1]/base").unwrap(),
+            "https://[::1]/base/api"
+        );
+        assert_eq!(
+            normalize_api_base_url("http://[::1]:9090/base").unwrap(),
+            "http://[::1]:9090/base/api"
+        );
+    }
+
+    #[test]
+    fn non_http_scheme_is_rejected() {
+        assert!(normalize_api_base_url("ftp://localhost/base").is_err());
+        assert!(normalize_api_base_url("not a url").is_err());
     }
 }

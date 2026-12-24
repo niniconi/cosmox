@@ -40,19 +40,18 @@ pub(crate) mod transport;
 pub(crate) mod error;
 pub mod types;
 
-/// Create a client for the given generic parameter.
+/// Create a client for the given transport.
+///
+/// `server_url` is the address selected by the user, e.g.
+/// `https://example.com:8443/cosmox`. The HTTP transport preserves the scheme,
+/// port and deployment path and appends `/api` to the path.
 #[cfg(any(feature = "web", feature = "ipc", feature = "direct"))]
-pub fn create_client<T: Api>(hostname: &'static str, port: u16) -> T {
-    assert!(
-        url::Host::parse(hostname).is_ok(),
-        "Failed to parse hostname '{hostname}': must be a valid domain name, IPv4, or IPv6 address."
-    );
-
-    T::new(hostname, port)
+pub fn create_client<T: Api>(server_url: &str) -> Result<T, SdkError> {
+    T::new(server_url)
 }
 
 pub trait Api {
-    fn new(hostname: &'static str, port: u16) -> Self
+    fn new(server_url: &str) -> Result<Self, SdkError>
     where
         Self: Sized;
 

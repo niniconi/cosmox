@@ -61,29 +61,38 @@ fn cstr(ptr: *const c_char) -> &'static str {
 // C ABI exports
 
 /// Create a new cosmox client. Returns an opaque handle (must be freed with cosmox_client_free).
+/// `server_url` is the full URL selected by the user, e.g. `https://example.com/cosmox`.
 /// Returns null on error.
 #[unsafe(no_mangle)]
 pub extern "C" fn cosmox_client_new(
     backend: *const c_char,
-    hostname: *const c_char,
-    port: u16,
+    server_url: *const c_char,
 ) -> *mut std::ffi::c_void {
     let backend_name = cstr(backend);
-    let hostname = cstr(hostname);
+    let server_url = cstr(server_url);
 
     match backend_name {
         #[cfg(feature = "web")]
-        "web" => Box::into_raw(Box::new(ClientHandle::Web(create_client::<HttpApi>(
-            hostname, port,
-        )))) as *mut std::ffi::c_void,
+        "web" => match create_client::<HttpApi>(server_url) {
+            Ok(client) => {
+                Box::into_raw(Box::new(ClientHandle::Web(client))) as *mut std::ffi::c_void
+            }
+            Err(_) => std::ptr::null_mut(),
+        },
         #[cfg(feature = "ipc")]
-        "ipc" => Box::into_raw(Box::new(ClientHandle::Ipc(create_client::<IpcApi>(
-            hostname, port,
-        )))) as *mut std::ffi::c_void,
+        "ipc" => match create_client::<IpcApi>(server_url) {
+            Ok(client) => {
+                Box::into_raw(Box::new(ClientHandle::Ipc(client))) as *mut std::ffi::c_void
+            }
+            Err(_) => std::ptr::null_mut(),
+        },
         #[cfg(feature = "direct")]
-        "direct" => Box::into_raw(Box::new(ClientHandle::Direct(create_client::<DirectApi>(
-            hostname, port,
-        )))) as *mut std::ffi::c_void,
+        "direct" => match create_client::<DirectApi>(server_url) {
+            Ok(client) => {
+                Box::into_raw(Box::new(ClientHandle::Direct(client))) as *mut std::ffi::c_void
+            }
+            Err(_) => std::ptr::null_mut(),
+        },
         _ => std::ptr::null_mut(),
     }
 }
