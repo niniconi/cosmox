@@ -639,7 +639,7 @@ fn generate_plugin(
         ));
     }
 
-    let mod_path = quote! { super::#mod_name };
+    let mod_path = quote! { crate::#mod_name };
 
     let media_types_body = match media_types_fn {
         Some(ref fn_name) => quote! { #mod_path::#fn_name() },
@@ -1302,7 +1302,7 @@ mod tests {
         let expected = expected_plugin_output(
             module,
             ExpectedBodies {
-                on_load: quote! { super :: test_mod :: init (config) },
+                on_load: quote! { crate :: test_mod :: init (config) },
                 ..Default::default()
             },
         );
@@ -1408,7 +1408,7 @@ mod tests {
         let expected = expected_plugin_output(
             module,
             ExpectedBodies {
-                on_load: quote! { super :: my_plugin :: init (config) },
+                on_load: quote! { crate :: my_plugin :: init (config) },
                 ..Default::default()
             },
         );
@@ -1449,7 +1449,7 @@ mod tests {
         let expected = expected_plugin_output(
             module,
             ExpectedBodies {
-                media_types: quote! { super :: test_mod :: get_types () },
+                media_types: quote! { crate :: test_mod :: get_types () },
                 ..Default::default()
             },
         );
@@ -1482,8 +1482,8 @@ mod tests {
         let expected = expected_plugin_output(
             module,
             ExpectedBodies {
-                on_load: quote! { super :: test_mod :: my_init (config) },
-                on_event: quote! { super :: test_mod :: my_event (event , event_context) },
+                on_load: quote! { crate :: test_mod :: my_init (config) },
+                on_event: quote! { crate :: test_mod :: my_event (event , event_context) },
                 media_types: quote! { vec![::std::convert::From::from("Movie")] },
                 ..Default::default()
             },
@@ -1511,11 +1511,11 @@ mod tests {
         let output = generate_plugin(attr, &format_ident!("test_mod"), parsed).unwrap();
         let s = output.to_string();
         assert!(
-            s.contains("super :: test_mod :: a (__data . clone ())"),
+            s.contains("crate :: test_mod :: a (__data . clone ())"),
             "first handler should be called: {s}"
         );
         assert!(
-            s.contains("super :: test_mod :: b (__data . clone ())"),
+            s.contains("crate :: test_mod :: b (__data . clone ())"),
             "second handler should also be called: {s}"
         );
         // Both share the same OnScanComplete arm, so only one register call.
@@ -1714,7 +1714,7 @@ mod tests {
         );
         assert!(
             s.contains(
-                "super :: test_mod :: a (__data . clone () , metadata_handle . to_view () , path_mapping_handle . to_view ())"
+                "crate :: test_mod :: a (__data . clone () , metadata_handle . to_view () , path_mapping_handle . to_view ())"
             ),
             "should call handler with data + &handles: {s}"
         );
@@ -1759,7 +1759,7 @@ mod tests {
             "should match OnUserLogin: {s}"
         );
         assert!(
-            s.contains("super :: test_mod :: a (__data . clone ())"),
+            s.contains("crate :: test_mod :: a (__data . clone ())"),
             "both arms should call the same handler with data: {s}"
         );
         let reg_count = s.matches("register ()").count();
@@ -1792,7 +1792,7 @@ mod tests {
             "handle-less arm must discard the event_context param to avoid an unused-variable warning: {s}"
         );
         assert!(
-            s.contains("super :: test_mod :: a (__data . clone ())"),
+            s.contains("crate :: test_mod :: a (__data . clone ())"),
             "unit event arm should call handler with data only: {s}"
         );
         assert!(
