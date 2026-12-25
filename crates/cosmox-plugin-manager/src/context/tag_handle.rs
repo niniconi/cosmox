@@ -3,8 +3,6 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use anyhow::Result;
-
 use wasmtime::component::Resource;
 
 use crate::plugin_loader::{
@@ -18,7 +16,7 @@ pub struct TagContext {
 }
 
 impl bindings_context::HostTagHandle for ComponentRunStates {
-    fn new(&mut self) -> Result<Resource<TagContext>> {
+    fn new(&mut self) -> wasmtime::Result<Resource<TagContext>> {
         let id = self
             .resource_table
             .push(TagContext::default())
@@ -30,7 +28,7 @@ impl bindings_context::HostTagHandle for ComponentRunStates {
         context: Resource<TagContext>,
         rid: u64,
         label: (String, String),
-    ) -> Result<Result<(), String>> {
+    ) -> wasmtime::Result<Result<(), String>> {
         let context = self
             .resource_table
             .get_mut(&context)
@@ -51,7 +49,7 @@ impl bindings_context::HostTagHandle for ComponentRunStates {
         context: Resource<TagContext>,
         rid: u64,
         labels: Vec<(String, String)>,
-    ) -> Result<Result<(), String>> {
+    ) -> wasmtime::Result<Result<(), String>> {
         log::debug!("insert tags{labels:?}");
         let context = self
             .resource_table
@@ -77,7 +75,7 @@ impl bindings_context::HostTagHandle for ComponentRunStates {
         &mut self,
         context: wasmtime::component::Resource<TagContext>,
         tid: u64,
-    ) -> Result<Result<(), String>> {
+    ) -> wasmtime::Result<Result<(), String>> {
         log::debug!("delete tags {tid}");
         let context = self
             .resource_table

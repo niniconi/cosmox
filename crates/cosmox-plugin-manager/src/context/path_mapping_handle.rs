@@ -3,8 +3,6 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use anyhow::Result;
-
 use url::Url;
 use wasmtime::component::Resource;
 
@@ -20,7 +18,7 @@ pub struct PathMappingContext {
 }
 
 impl bindings_context::HostPathMappingHandle for ComponentRunStates {
-    fn new(&mut self) -> Result<Resource<PathMappingContext>> {
+    fn new(&mut self) -> wasmtime::Result<Resource<PathMappingContext>> {
         let id = self
             .resource_table
             .push(PathMappingContext::default())

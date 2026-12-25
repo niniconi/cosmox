@@ -6,8 +6,8 @@ use std::{
     },
 };
 
-use anyhow::{Result, anyhow};
 use cosmox_api::metadata::{Metadata, MetadataNode};
+use wasmtime::Result;
 
 use wasmtime::component::Resource;
 
@@ -142,18 +142,20 @@ fn move_node(
     query: &bindings_context::MetadataQuery,
     target: &bindings_context::MetadataQuery,
 ) -> Result<()> {
-    let node_rid =
-        metadata_query_rid(context, query).ok_or_else(|| anyhow!("invalid query {query:?}"))?;
+    let node_rid = metadata_query_rid(context, query)
+        .ok_or_else(|| wasmtime::format_err!("invalid query {query:?}"))?;
     let (node, old_parent) = context
         .find_with_parent(node_rid)
-        .ok_or_else(|| anyhow!("metadata {node_rid} not found"))?;
+        .ok_or_else(|| wasmtime::format_err!("metadata {node_rid} not found"))?;
 
     let target_parent = context
         .resolve(target)
-        .ok_or_else(|| anyhow!("target parent {target:?} not found"))?;
+        .ok_or_else(|| wasmtime::format_err!("target parent {target:?} not found"))?;
 
     let Some(old_parent) = old_parent else {
-        return Err(anyhow!("cannot move root metadata {node_rid}"));
+        return Err(wasmtime::format_err!(
+            "cannot move root metadata {node_rid}"
+        ));
     };
 
     // Reject moves that would create a cycle: target must not be the node
@@ -163,7 +165,9 @@ fn move_node(
     }
     let target_rid = target_parent.lock().unwrap().rid;
     if target_rid == node_rid {
-        return Err(anyhow!("cannot move metadata {node_rid} into itself"));
+        return Err(wasmtime::format_err!(
+            "cannot move metadata {node_rid} into itself"
+        ));
     }
     let mut stack = vec![node.clone()];
     while let Some(candidate) = stack.pop() {
@@ -173,7 +177,7 @@ fn move_node(
         };
         for child in children {
             if child.lock().unwrap().rid == target_rid {
-                return Err(anyhow!(
+                return Err(wasmtime::format_err!(
                     "cannot move metadata {node_rid} into its own subtree"
                 ));
             }
@@ -211,9 +215,9 @@ fn move_node(
 fn delete_node(context: &mut MetadataContext, rid: u64) -> Result<()> {
     let (node, parent) = context
         .find_with_parent(rid)
-        .ok_or_else(|| anyhow!("metadata {rid} not found"))?;
+        .ok_or_else(|| wasmtime::format_err!("metadata {rid} not found"))?;
     let Some(parent) = parent else {
-        return Err(anyhow!("cannot delete root metadata {rid}"));
+        return Err(wasmtime::format_err!("cannot delete root metadata {rid}"));
     };
 
     parent
@@ -237,7 +241,7 @@ fn delete_node(context: &mut MetadataContext, rid: u64) -> Result<()> {
 }
 
 impl bindings_context::HostMetadataHandle for ComponentRunStates {
-    fn new(&mut self) -> Result<Resource<MetadataContext>> {
+    fn new(&mut self) -> wasmtime::Result<Resource<MetadataContext>> {
         let id = self
             .resource_table
             .push(MetadataContext::default())
@@ -249,7 +253,7 @@ impl bindings_context::HostMetadataHandle for ComponentRunStates {
         &mut self,
         context: Resource<MetadataContext>,
         query: bindings_context::MetadataQuery,
-    ) -> Result<Option<Vec<u8>>> {
+    ) -> wasmtime::Result<Option<Vec<u8>>> {
         let context = self
             .resource_table
             .get_mut(&context)
@@ -265,7 +269,7 @@ impl bindings_context::HostMetadataHandle for ComponentRunStates {
         context: Resource<MetadataContext>,
         query: bindings_context::MetadataQuery,
         field: String,
-    ) -> Result<Option<Vec<u8>>> {
+    ) -> wasmtime::Result<Option<Vec<u8>>> {
         let context = self
             .resource_table
             .get_mut(&context)
@@ -307,7 +311,7 @@ impl bindings_context::HostMetadataHandle for ComponentRunStates {
         &mut self,
         context: Resource<MetadataContext>,
         query: bindings_context::MetadataQuery,
-    ) -> Result<Vec<u64>> {
+    ) -> wasmtime::Result<Vec<u64>> {
         let context = self
             .resource_table
             .get_mut(&context)
@@ -345,7 +349,7 @@ impl bindings_context::HostMetadataHandle for ComponentRunStates {
         context: Resource<MetadataContext>,
         query: bindings_context::MetadataQuery,
         target: bindings_context::MetadataQuery,
-    ) -> Result<()> {
+    ) -> wasmtime::Result<()> {
         log::trace!("metadata context move {query:?} to {target:?}");
         let context = self
             .resource_table
@@ -359,7 +363,7 @@ impl bindings_context::HostMetadataHandle for ComponentRunStates {
         context: Resource<MetadataContext>,
         query: bindings_context::MetadataQuery,
         data: Vec<u8>,
-    ) -> Result<u64> {
+    ) -> wasmtime::Result<u64> {
         log::trace!("metadata context insert to {query:?}, data: {data:?}");
         let context = self.resource_table.get_mut(&context)?;
         let parent_metadata = context.resolve(&query);
@@ -385,7 +389,7 @@ impl bindings_context::HostMetadataHandle for ComponentRunStates {
 
                 Ok(new_rid)
             }
-            None => Err(anyhow!("parent metadata {query:?} not found")),
+            None => Err(wasmtime::format_err!("parent metadata {query:?} not found")),
         }
     }
 
@@ -393,7 +397,7 @@ impl bindings_context::HostMetadataHandle for ComponentRunStates {
         &mut self,
         context: Resource<MetadataContext>,
         query: bindings_context::MetadataQuery,
-    ) -> Result<()> {
+    ) -> wasmtime::Result<()> {
         log::trace!("metadata context delete {query:?}");
         let context = self
             .resource_table
@@ -401,7 +405,7 @@ impl bindings_context::HostMetadataHandle for ComponentRunStates {
             .inspect_err(|err| log::error!("{err}"))?;
 
         let rid = metadata_query_rid(context, &query)
-            .ok_or_else(|| anyhow!("invalid query {query:?}"))?;
+            .ok_or_else(|| wasmtime::format_err!("invalid query {query:?}"))?;
         delete_node(context, rid)
     }
 
@@ -411,7 +415,7 @@ impl bindings_context::HostMetadataHandle for ComponentRunStates {
         query: bindings_context::MetadataQuery,
         field: String,
         data: Vec<u8>,
-    ) -> Result<()> {
+    ) -> wasmtime::Result<()> {
         log::trace!("metadata context modify field {field}, data: {data:?}");
         let context = self.resource_table.get_mut(&context)?;
         let node = context.resolve(&query);
@@ -447,7 +451,7 @@ impl bindings_context::HostMetadataHandle for ComponentRunStates {
         context: Resource<MetadataContext>,
         query: bindings_context::MetadataQuery,
         pairs: Vec<(String, String)>,
-    ) -> Result<()> {
+    ) -> wasmtime::Result<()> {
         log::trace!("metadata context write_extend on {query:?}: {pairs:?}");
         let context = self.resource_table.get_mut(&context)?;
         let node = context.resolve(&query);
@@ -465,7 +469,7 @@ impl bindings_context::HostMetadataHandle for ComponentRunStates {
         context: Resource<MetadataContext>,
         target: bindings_context::MetadataQuery,
         ids: Vec<u64>,
-    ) -> Result<()> {
+    ) -> wasmtime::Result<()> {
         log::trace!("metadata context move_by_ids {ids:?} to {target:?}");
         let context = self
             .resource_table
@@ -477,7 +481,11 @@ impl bindings_context::HostMetadataHandle for ComponentRunStates {
         Ok(())
     }
 
-    fn delete_by_ids(&mut self, context: Resource<MetadataContext>, ids: Vec<u64>) -> Result<()> {
+    fn delete_by_ids(
+        &mut self,
+        context: Resource<MetadataContext>,
+        ids: Vec<u64>,
+    ) -> wasmtime::Result<()> {
         log::trace!("metadata context delete_by_ids {ids:?}");
         let context = self
             .resource_table

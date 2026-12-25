@@ -219,7 +219,7 @@ static SHARE: LazyLock<Mutex<LruCache<PluginWasmId, Store<ComponentRunStates>>>>
 static PLUGIN_MANAGER: LazyLock<RwLock<PluginManager>> = LazyLock::new(|| {
     let mut config = wasmtime::Config::new();
     config.wasm_component_model(true);
-    config.async_support(true);
+    config.wasm_component_model_async(true);
 
     let engine = Engine::new(&config).unwrap();
     let plugin_loader = PluginLoader::new(engine.clone());

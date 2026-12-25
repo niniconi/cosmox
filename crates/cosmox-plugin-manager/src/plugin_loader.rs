@@ -18,7 +18,7 @@ use bindings::cosmox::plugin::cosmox_api as bindings_cosmox_api;
 use bindings::cosmox::plugin::cosmox_types as bindings_cosmox_types;
 use cosmox_api::event::cond::Cond;
 use cosmox_api::{self, event::Event};
-use wasmtime_wasi_http::{WasiHttpCtx, WasiHttpView};
+use wasmtime_wasi_http::{WasiHttpCtx, WasiHttpCtxView, WasiHttpView};
 
 use crate::plugin_manager::PluginManager;
 use crate::types::{
@@ -175,11 +175,12 @@ impl WasiView for ComponentRunStates {
 }
 
 impl WasiHttpView for ComponentRunStates {
-    fn ctx(&mut self) -> &mut WasiHttpCtx {
-        &mut self.wasi_http_ctx
-    }
-    fn table(&mut self) -> &mut ResourceTable {
-        &mut self.resource_table
+    fn http(&mut self) -> WasiHttpCtxView<'_> {
+        WasiHttpCtxView {
+            ctx: &mut self.wasi_http_ctx,
+            table: &mut self.resource_table,
+            hooks: Default::default(),
+        }
     }
 }
 
@@ -499,7 +500,7 @@ impl PluginLoader {
 
             // wasmtime_wasi::p2::add_to_linker_sync(&mut linker)?;
             wasmtime_wasi::p2::add_to_linker_async(&mut linker)?;
-            wasmtime_wasi_http::add_only_http_to_linker_async(&mut linker)?;
+            wasmtime_wasi_http::p2::add_only_http_to_linker_async(&mut linker)?;
 
             // Create a WASI context and put it in a Store; all instances in the store
             // share this context. `WasiCtxBuilder` provides a number of ways to
@@ -1422,7 +1423,7 @@ mod tests {
     fn test_load_plugin() {
         let mut config = wasmtime::Config::new();
         config.wasm_component_model(true);
-        config.async_support(true);
+        config.wasm_component_model_async(true);
         let engine = Engine::new(&config).unwrap();
         let mut plugin_loader = PluginLoader::new(engine);
         let lz_plugin = plugin_loader
@@ -1436,7 +1437,7 @@ mod tests {
     fn test_load_wasm() {
         let mut config = wasmtime::Config::new();
         config.wasm_component_model(true);
-        config.async_support(true);
+        config.wasm_component_model_async(true);
         let engine = Engine::new(&config).unwrap();
         let mut plugin_loader = PluginLoader::new(engine);
         let path = "tests/cosmox_plugin_example/wasm/cosmox_plugin_example.wasm";

@@ -143,9 +143,9 @@ utoipa-actix-web = "0.1.2"
 utoipa-scalar = { version = "0.3.0", default-features = false }
 uuid = "1.17.0"
 validator = { version = "0.20.0", default-features = false }
-wasmtime = "39.0.1"
-wasmtime-wasi = "39.0.1"
-wasmtime-wasi-http = "39.0.1"
+wasmtime = "52.0.1"
+wasmtime-wasi = { version = "52.0.1", default-features = false, features = ["p2"] }
+wasmtime-wasi-http = { version = "52.0.1", default-features = false, features = ["p2", "default-send-request"] }
 wit-bindgen = { version = "0.56.0" }
 zip = "8.5.0"
 
