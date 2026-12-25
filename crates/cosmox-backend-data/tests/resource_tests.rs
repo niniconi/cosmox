@@ -88,8 +88,12 @@ pub async fn query_resources_by_lid() {
     )
     .await
     .expect("query_resources failed");
-    assert_eq!(res.len(), 2, "should find 2 resources in library");
-    assert_eq!(pagination.total_items, 2);
+    assert_eq!(
+        res.len(),
+        3,
+        "should find the library root resource plus 2 resources"
+    );
+    assert_eq!(pagination.total_items, 3);
 
     // Query by exact level
     let (res, _) = resource_service::query_resources_db(
@@ -106,8 +110,8 @@ pub async fn query_resources_by_lid() {
     )
     .await
     .expect("query_resources level=0 failed");
-    assert_eq!(res.len(), 1);
-    assert_eq!(res[0].rid, rid_a);
+    assert_eq!(res.len(), 2);
+    assert!(res.iter().any(|r| r.rid == rid_a));
 }
 
 #[tokio::test]

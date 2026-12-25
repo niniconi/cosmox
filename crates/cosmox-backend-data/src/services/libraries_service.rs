@@ -19,7 +19,7 @@ use crate::{
     define::Type,
     entities::{libraries, libraries_related_tags, library_paths, types},
     get_db_connection,
-    services::{DESCRIPTION_MAX_CHARS, truncate_description},
+    services::{DESCRIPTION_MAX_CHARS, library_node, truncate_description},
 };
 
 /// Errors related to library (collection of media files) operations.
@@ -145,6 +145,14 @@ pub async fn create_library_with_tags_and_paths_db(
                     .inspect_err(|err| log::error!("{err}"))
                     .map_err(|err| {
                         LibraryError::InternalError(format!("Insert library failed: {err}"))
+                    })?;
+
+                library_node::ensure_root_db(txn, &library)
+                    .await
+                    .map_err(|err| {
+                        LibraryError::InternalError(format!(
+                            "Insert library root resource failed: {err}"
+                        ))
                     })?;
 
                 let add_tag_futures: Vec<_> = payload
@@ -444,6 +452,17 @@ pub async fn modify_library_db(
         .await
         .map_err(|err| {
             LibraryError::InternalError(format!("Modify library {lid} failed: {err}"))
+        })?;
+
+    let library = libraries::Entity::find_by_id(lid)
+        .one(db)
+        .await
+        .map_err(|err| LibraryError::InternalError(format!("Query library {lid} failed: {err}")))?
+        .ok_or(LibraryError::NotFound(lid))?;
+    library_node::ensure_root_db(db, &library)
+        .await
+        .map_err(|err| {
+            LibraryError::InternalError(format!("Sync library root resource failed: {err}"))
         })?;
 
     Ok(())

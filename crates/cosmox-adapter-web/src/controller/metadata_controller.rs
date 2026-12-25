@@ -22,6 +22,7 @@ actix_web_error! {
 #[derive(Deserialize)]
 struct QueryParams {
     depth: usize,
+    lid: Option<u64>,
 }
 
 #[get("/{rid}")]
@@ -36,7 +37,13 @@ pub async fn query_root(
     params: web::Query<QueryParams>,
 ) -> impl Responder {
     into_message!(
-        api::metadata::query(&mut ctx.into_inner(), MetadataQueryKey::Root, params.depth).await
+        api::metadata::query(
+            &mut ctx.into_inner(),
+            MetadataQueryKey::Root,
+            params.depth,
+            params.lid,
+        )
+        .await
     )
 }
 
@@ -51,7 +58,8 @@ pub async fn query_by_id(
         api::metadata::query(
             &mut ctx.into_inner(),
             MetadataQueryKey::Id(rid.into_inner()),
-            params.depth
+            params.depth,
+            params.lid,
         )
         .await
     )

@@ -140,6 +140,7 @@ pub trait Api {
         &self,
         root: MetadataQueryKey,
         depth: usize,
+        lid: Option<u64>,
     ) -> ApiFuture<'_, Metadata<T>>;
     fn metadata_get<T: MetadataExtend>(&self, rid: u64) -> ApiFuture<'_, Metadata<T>>;
 

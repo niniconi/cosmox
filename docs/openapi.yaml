@@ -1426,9 +1426,14 @@ paths:
       tags: [Metadata]
       summary: Query the metadata tree root
       description: >-
-        Returns a synthetic root whose children are the committed top-level
-        metadata nodes of all libraries, assembled from `resources.parent_rid`
-        links.
+        Without `lid`, the synthetic root contains one node per library.
+        With `lid`, the matching library node is returned directly. Each library
+        node is backed by the library's persistent root resource (a real
+        `resources` row with `level = 0`, `parent_rid = NULL` and
+        `node_key = "library:<lid>"`), exposed with `origin = "cosmox:library"`
+        and `metadata_type = Virtual`, so it is addressable through
+        `/api/resource/{rid}` and can carry tags and a cover. Its children are
+        the library's committed top-level metadata nodes.
       operationId: metadataQueryRoot
       security:
         - ApiKeyAuth: []
@@ -1436,8 +1441,18 @@ paths:
         - name: depth
           in: query
           required: true
+          description: >-
+            Depth from the synthetic root: 1 returns library nodes only; 2
+            includes each library's top-level metadata nodes.
           schema:
             type: integer
+        - name: lid
+          in: query
+          required: false
+          description: Return this library node directly; 404 when the library does not exist
+          schema:
+            type: integer
+            format: int64
       responses:
         "200":
           description: Metadata tree
@@ -1455,7 +1470,9 @@ paths:
       tags: [Metadata]
       summary: Query metadata subtree by resource ID
       description: >-
-        Accepts a committed resource rid and returns its committed subtree.
+        Accepts a committed resource rid, including a library root resource,
+        and returns its committed subtree. The `lid` query parameter is only
+        used by `/api/metadata/query/root`; it is ignored for id queries.
       operationId: metadataQueryById
       security:
         - ApiKeyAuth: []
@@ -1483,7 +1500,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-
+  # ──────────────── Item (File) ────────────────
   /api/item/push:
     post:
       tags: [Item]

@@ -695,13 +695,15 @@ impl Api for HttpApi {
         &self,
         root: MetadataQueryKey,
         depth: usize,
+        lid: Option<u64>,
     ) -> ApiFuture<'_, Metadata<T>> {
         Box::pin(async move {
             let root = match root {
                 MetadataQueryKey::Id(rid) => rid.to_string(),
                 MetadataQueryKey::Root => "root".to_string(),
             };
-            self.get(&format!("/metadata/query/{root}?depth={depth}"))
+            let lid_query = lid.map(|lid| format!("&lid={lid}")).unwrap_or_default();
+            self.get(&format!("/metadata/query/{root}?depth={depth}{lid_query}"))
                 .await
         })
     }

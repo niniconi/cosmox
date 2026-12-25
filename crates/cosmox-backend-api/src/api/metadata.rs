@@ -20,6 +20,7 @@ pub async fn get(
     let payload = Arc::new(MetadataQueryRequest {
         root: MetadataQueryKey::Id(rid),
         depth: 1,
+        lid: None,
     });
     Message::from_service(ctx, metadata_service::query_metadata(payload)).await
 }
@@ -29,8 +30,13 @@ pub async fn query(
     ctx: &mut Context<'_>,
     key: MetadataQueryKey,
     depth: usize,
+    lid: Option<u64>,
 ) -> Result<Message<MetadataNode>, ApiError<MetadataError>> {
     ctx.access_ctx.endpoint = api::Endpoint::QueryMetadata;
-    let payload = Arc::new(MetadataQueryRequest { root: key, depth });
+    let payload = Arc::new(MetadataQueryRequest {
+        root: key,
+        depth,
+        lid,
+    });
     Message::from_service(ctx, metadata_service::query_metadata(payload)).await
 }

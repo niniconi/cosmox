@@ -509,6 +509,7 @@ impl Api for IpcApi {
         &self,
         _root: MetadataQueryKey,
         _depth: usize,
+        _lid: Option<u64>,
     ) -> ApiFuture<'_, Metadata<T>> {
         Box::pin(async {
             Err(SdkError::Internal(

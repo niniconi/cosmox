@@ -8,13 +8,23 @@ use std::{
 
 use cosmox_api::metadata::{Metadata, MetadataNode, MetadataType};
 use cosmox_configuration::Configuration;
-use sea_orm::{DatabaseConnection, EntityTrait};
+use sea_orm::{DatabaseConnection, EntityTrait, QueryOrder};
 
 use crate::{
-    entities::{metadata_indexes, resources},
+    entities::{libraries, metadata_indexes, resources},
     get_db_connection,
-    services::metadata_reconcile_service,
+    services::{library_node, metadata_reconcile_service},
 };
+
+/// Fallback synthetic rid used only when a legacy library has no persistent
+/// root resource yet. Normal library nodes are backed by real `resources` rows.
+pub const LIBRARY_NODE_RID_BASE: u64 = 1 << 52;
+/// Marker exposed in `origin` on library root nodes.
+pub const LIBRARY_NODE_ORIGIN: &str = library_node::ORIGIN;
+
+pub fn library_node_rid(lid: u64) -> u64 {
+    LIBRARY_NODE_RID_BASE | lid
+}
 
 /// Errors related to metadata operations.
 #[derive(Debug, thiserror::Error)]
@@ -48,6 +58,7 @@ impl Display for MetadataQueryKey {
 pub struct MetadataQueryRequest {
     pub root: MetadataQueryKey,
     pub depth: usize,
+    pub lid: Option<u64>,
 }
 
 // #[instrument]
@@ -153,6 +164,77 @@ async fn load_root_children(
     Ok(())
 }
 
+async fn load_library_node(
+    db: &DatabaseConnection,
+    metadata_dir: &Path,
+    library: &libraries::Model,
+    depth: usize,
+) -> Result<MetadataNode, MetadataError> {
+    // The library node is the persistent root resource of the library. Its
+    // subtree is loaded from `resources.parent_rid`; `depth + 1` keeps the
+    // existing query semantics where a library node at depth 1 includes its
+    // direct children.
+    if let Some(root_row) = library_node::find_root_db(db, library.lid)
+        .await
+        .map_err(|err| MetadataError::InternalError(err.to_string()))?
+    {
+        return metadata_reconcile_service::load_managed_subtree_db(
+            db,
+            metadata_dir,
+            &root_row,
+            depth + 1,
+        )
+        .await
+        .map_err(|err| MetadataError::InternalError(err.to_string()));
+    }
+
+    // Legacy fallback for libraries created before the root resource migration.
+    let roots = if depth == 0 {
+        Vec::new()
+    } else {
+        metadata_reconcile_service::load_committed_roots_db(
+            db,
+            metadata_dir,
+            Some(library.lid),
+            depth,
+        )
+        .await
+        .map_err(|err| MetadataError::InternalError(err.to_string()))?
+    };
+    let meta = Metadata::<()> {
+        lid: library.lid,
+        rid: library_node_rid(library.lid),
+        name: library
+            .name
+            .clone()
+            .unwrap_or_else(|| format!("Library {}", library.lid)),
+        description: library.description.clone().unwrap_or_default(),
+        metadata_type: MetadataType::Virtual,
+        origin: LIBRARY_NODE_ORIGIN.into(),
+        sub_metadatas: roots,
+        ..Default::default()
+    };
+    Ok(Arc::new(Mutex::new(meta)))
+}
+
+async fn load_root_libraries(
+    db: &DatabaseConnection,
+    metadata_dir: &Path,
+    depth: usize,
+) -> Result<Vec<MetadataNode>, MetadataError> {
+    let libraries = libraries::Entity::find()
+        .order_by_asc(libraries::Column::Lid)
+        .all(db)
+        .await
+        .map_err(|err| MetadataError::InternalError(err.to_string()))?;
+    let child_depth = depth.saturating_sub(1);
+    let mut nodes = Vec::with_capacity(libraries.len());
+    for library in libraries {
+        nodes.push(load_library_node(db, metadata_dir, &library, child_depth).await?);
+    }
+    Ok(nodes)
+}
+
 pub async fn query_metadata(
     query: Arc<MetadataQueryRequest>,
 ) -> Result<MetadataNode, MetadataError> {
@@ -174,21 +256,23 @@ pub async fn query_metadata_db(
     let depth = query.depth.max(1);
     match query.root {
         MetadataQueryKey::Root => {
+            if let Some(lid) = query.lid {
+                let library = libraries::Entity::find_by_id(lid)
+                    .one(db)
+                    .await
+                    .map_err(|err| MetadataError::InternalError(err.to_string()))?
+                    .ok_or(MetadataError::NotFound(MetadataQueryKey::Id(lid)))?;
+                return load_library_node(db, metadata_path, &library, depth).await;
+            }
+
             let root = Arc::new(Mutex::new(Metadata::<()> {
                 name: "root".into(),
                 metadata_type: MetadataType::Directory,
                 ..Default::default()
             }));
-            let managed = metadata_reconcile_service::load_committed_roots_db(
-                db,
-                metadata_path,
-                None,
-                depth.saturating_sub(1).max(1),
-            )
-            .await
-            .map_err(|err| MetadataError::InternalError(err.to_string()))?;
-            if !managed.is_empty() {
-                root.lock().unwrap().sub_metadatas = managed;
+            let library_nodes = load_root_libraries(db, metadata_path, depth).await?;
+            if !library_nodes.is_empty() {
+                root.lock().unwrap().sub_metadatas = library_nodes;
                 return Ok(root);
             }
 
