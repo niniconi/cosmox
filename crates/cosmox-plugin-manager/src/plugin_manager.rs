@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     fs,
+    hash::{Hash, Hasher},
     path::{Path, PathBuf},
     sync::{Arc, LazyLock, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard},
 };
@@ -137,6 +138,58 @@ pub struct PluginHealth {
     pub status: String,
     pub message: Option<String>,
     pub metrics: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NotifyReport {
+    pub succeeded: usize,
+    pub errors: Vec<String>,
+    /// True when a cancellation token interrupted dispatch or a running guest call.
+    pub cancelled: bool,
+}
+
+/// Classification of a dispatch result, independent of the caller's domain.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DispatchOutcome {
+    /// No listener was registered for the event.
+    NoListeners,
+    /// Every registered listener succeeded.
+    Completed,
+    /// Some listeners succeeded and some failed.
+    Partial {
+        succeeded: usize,
+        errors: Vec<String>,
+    },
+    /// Every registered listener failed.
+    Failed { errors: Vec<String> },
+    /// A cancellation token interrupted dispatch.
+    Cancelled,
+}
+
+impl NotifyReport {
+    /// Classify the raw report into a dispatch outcome.
+    pub fn outcome(&self) -> DispatchOutcome {
+        if self.cancelled {
+            return DispatchOutcome::Cancelled;
+        }
+        if self.errors.is_empty() {
+            return if self.succeeded == 0 {
+                DispatchOutcome::NoListeners
+            } else {
+                DispatchOutcome::Completed
+            };
+        }
+        if self.succeeded == 0 {
+            DispatchOutcome::Failed {
+                errors: self.errors.clone(),
+            }
+        } else {
+            DispatchOutcome::Partial {
+                succeeded: self.succeeded,
+                errors: self.errors.clone(),
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -1298,6 +1351,32 @@ impl PluginManager {
         items
     }
 
+    /// Fingerprint of enabled external plugins and their persisted settings. Used
+    /// by the scanner to invalidate cached item scrape states when an enabled
+    /// external plugin version or setting changes.
+    pub fn enabled_external_plugin_signature() -> String {
+        let pm = Self::get_plugin_manager();
+        let mut parts: Vec<String> = Vec::new();
+        for name in pm.plugin_loader.plugin_names.keys() {
+            if let Some(lz) = pm.plugin_loader.lazy_load_plugins_list.iter().find(
+                |lz| matches!(lz, LazyLoadPlugin::ExternalPlugin { name: n, .. } if n == name),
+            ) && let LazyLoadPlugin::ExternalPlugin { version, .. } = lz
+            {
+                let settings = pm
+                    .stat
+                    .plugin_configs
+                    .get(name)
+                    .map(String::as_str)
+                    .unwrap_or("{}");
+                parts.push(format!("{}\0{}\0{}", name, version, settings));
+            }
+        }
+        parts.sort();
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        parts.hash(&mut hasher);
+        format!("{:016x}", hasher.finish())
+    }
+
     /// Dispatch events to registered handlers (placeholder).
     pub fn event_dispatcher() {}
 
@@ -1312,12 +1391,26 @@ impl PluginManager {
     /// * `event_context_provider` - Closure that builds an `EventContext` from each store.
     ///
     /// # Returns
-    /// * `Ok(())` - All components notified successfully.
-    /// * `Err(anyhow::Error)` - Encoding or dispatch failure.
+    /// * `Ok(NotifyReport)` - How many listeners succeeded and which failed.
+    /// * `Err(anyhow::Error)` - Event encoding failure.
     pub async fn notify_all<F>(
         event: Arc<cosmox_api::event::Event>,
         event_context_provider: F,
-    ) -> Result<()>
+    ) -> Result<NotifyReport>
+    where
+        F: Fn(&mut Store<ComponentRunStates>) -> bindings_context::EventContext,
+    {
+        Self::notify_all_with_cancel(event, event_context_provider, None).await
+    }
+
+    /// Dispatch an event to all matching plugins. When `cancel` becomes `true`,
+    /// in-flight async guest calls are dropped, their stores are discarded (not
+    /// returned to the shared store cache), and dispatch stops immediately.
+    pub async fn notify_all_with_cancel<F>(
+        event: Arc<cosmox_api::event::Event>,
+        event_context_provider: F,
+        cancel: Option<tokio::sync::watch::Receiver<bool>>,
+    ) -> Result<NotifyReport>
     where
         F: Fn(&mut Store<ComponentRunStates>) -> bindings_context::EventContext,
     {
@@ -1337,7 +1430,7 @@ impl PluginManager {
                 .get(&event_key)
             {
                 Some(regs) => regs,
-                None => return Err(anyhow!("Not found any event listeners")),
+                None => return Ok(NotifyReport::default()),
             };
 
             let matching: Vec<CondRegistration> = registrations
@@ -1350,7 +1443,7 @@ impl PluginManager {
 
         if matching_registrations.is_empty() {
             log::debug!("No cond-matching listeners for event {event:?}");
-            return Ok(());
+            return Ok(NotifyReport::default());
         }
 
         let payload = match event.encode() {
@@ -1358,7 +1451,16 @@ impl PluginManager {
             Err(err) => return Err(anyhow!("Event encode error by {err}")),
         };
 
+        let mut succeeded_count: usize = 0;
+        let mut errors: Vec<String> = Vec::new();
         for registration in &matching_registrations {
+            if cancel.as_ref().is_some_and(|rx| *rx.borrow()) {
+                return Ok(NotifyReport {
+                    succeeded: succeeded_count,
+                    errors,
+                    cancelled: true,
+                });
+            }
             let wasm_id = registration.wasm_id;
             let payload = payload.clone();
             let engine = engine.clone();
@@ -1370,22 +1472,11 @@ impl PluginManager {
 
             let Some(current_wasm_compoent) = current_wasm_compoent else {
                 log::error!("Wasm component {wasm_id} not found for event dispatch");
+                errors.push(format!("wasm component {wasm_id} not found"));
                 continue;
             };
 
             let task_service_key = current_wasm_compoent.id;
-            let current_thread = std::thread::current();
-            let current_thread_id = current_thread.id();
-            let current_thread_name = current_thread.name().unwrap_or("unnamed");
-            log::info!(
-                "[Host] Task '{}' (Service {}) dispatched to thread '{}' (ID: {:?}).",
-                current_task_name,
-                task_service_key,
-                current_thread_name,
-                current_thread_id
-            );
-
-            log::warn!("get lock state is {}", SHARE.try_lock().is_ok());
             let mut store = {
                 let mut wasm_store_caches = SHARE.lock().unwrap();
                 wasm_store_caches.pop(&task_service_key).unwrap_or_else(|| {
@@ -1393,45 +1484,92 @@ impl PluginManager {
                 })
             };
 
-            let instance = bindings::PluginHostWorld::instantiate_async(
+            let instance = match bindings::PluginHostWorld::instantiate_async(
                 &mut store,
                 &current_wasm_compoent.component,
                 &current_wasm_compoent.linker,
             )
             .await
-            .unwrap();
+            {
+                Ok(instance) => instance,
+                Err(err) => {
+                    let msg = format!("instantiate component {task_service_key} failed: {err}");
+                    log::error!("{msg}");
+                    errors.push(msg);
+                    // Drop the Store instead of caching a failed/possibly leaked table.
+                    drop(store);
+                    continue;
+                }
+            };
             log::debug!("call on_event wasm = {current_wasm_compoent:?}");
 
             let event_context = event_context_provider(&mut store);
-            let result = instance
-                .cosmox_plugin_host_notifier()
-                .call_on_event(&mut store, payload.as_slice(), event_context)
-                .await;
-
-            let cache_size = {
-                let mut wasm_store_caches = SHARE.lock().unwrap();
-                wasm_store_caches.put(task_service_key, store);
-                wasm_store_caches.len()
+            let result = {
+                let call_fut = instance.cosmox_plugin_host_notifier().call_on_event(
+                    &mut store,
+                    payload.as_slice(),
+                    event_context,
+                );
+                tokio::pin!(call_fut);
+                match cancel.as_ref() {
+                    Some(cancel_rx) => {
+                        let mut cancel_rx = cancel_rx.clone();
+                        tokio::select! {
+                            res = &mut call_fut => Some(res),
+                            _ = async {
+                                while !*cancel_rx.borrow() {
+                                    if cancel_rx.changed().await.is_err() {
+                                        break;
+                                    }
+                                }
+                            } => None,
+                        }
+                    }
+                    None => Some(call_fut.await),
+                }
+            };
+            let Some(result) = result else {
+                // Drop the Store: partial guest mutations must never be reused.
+                drop(store);
+                return Ok(NotifyReport {
+                    succeeded: succeeded_count,
+                    errors,
+                    cancelled: true,
+                });
             };
 
-            match result {
-                Ok(plugin_result) => {
-                    log::info!(
-                        "[Host] Wasm Task '{}' (Service {}) completed on thread '{}' (ID: {:?}). Result: {:?}. Current cache size: {}",
-                        current_task_name,
-                        task_service_key,
-                        current_thread_name,
-                        current_thread_id,
-                        plugin_result,
-                        cache_size,
+            let failed = match result {
+                Ok(bindings_cosmox_types::PluginResult::Ok) => {
+                    log::debug!(
+                        "[Host] Wasm task '{current_task_name}' service {task_service_key} completed"
                     );
+                    succeeded_count += 1;
+                    false
+                }
+                Ok(bindings_cosmox_types::PluginResult::Err(err)) => {
+                    let msg = format!("plugin wasm {task_service_key} returned error: {err}");
+                    log::error!("{msg}");
+                    errors.push(msg);
+                    true
                 }
                 Err(err) => {
-                    log::error!("{err}")
+                    let msg = format!("plugin wasm {task_service_key} trapped: {err}");
+                    log::error!("{msg}");
+                    errors.push(msg);
+                    true
                 }
+            };
+
+            if !failed {
+                let mut wasm_store_caches = SHARE.lock().unwrap();
+                wasm_store_caches.put(task_service_key, store);
             }
         }
-        Ok(())
+        Ok(NotifyReport {
+            succeeded: succeeded_count,
+            errors,
+            cancelled: false,
+        })
     }
 
     /// Register a wasm component as a listener for an event.
@@ -1586,5 +1724,54 @@ mod tests {
     #[test]
     fn plugin_manager_entity() {
         println!("{:#?}", PluginManager::get_plugin_manager());
+    }
+
+    #[test]
+    fn notify_report_classifies_dispatch_outcomes() {
+        let completed = NotifyReport {
+            succeeded: 2,
+            errors: vec![],
+            cancelled: false,
+        };
+        assert_eq!(completed.outcome(), DispatchOutcome::Completed);
+
+        let no_listeners = NotifyReport {
+            succeeded: 0,
+            errors: vec![],
+            cancelled: false,
+        };
+        assert_eq!(no_listeners.outcome(), DispatchOutcome::NoListeners);
+
+        let partial = NotifyReport {
+            succeeded: 1,
+            errors: vec!["plugin b failed".to_string()],
+            cancelled: false,
+        };
+        assert_eq!(
+            partial.outcome(),
+            DispatchOutcome::Partial {
+                succeeded: 1,
+                errors: vec!["plugin b failed".to_string()],
+            }
+        );
+
+        let failed = NotifyReport {
+            succeeded: 0,
+            errors: vec!["plugin a failed".to_string()],
+            cancelled: false,
+        };
+        assert_eq!(
+            failed.outcome(),
+            DispatchOutcome::Failed {
+                errors: vec!["plugin a failed".to_string()],
+            }
+        );
+
+        let cancelled = NotifyReport {
+            succeeded: 1,
+            errors: vec!["plugin a failed".to_string()],
+            cancelled: true,
+        };
+        assert_eq!(cancelled.outcome(), DispatchOutcome::Cancelled);
     }
 }
