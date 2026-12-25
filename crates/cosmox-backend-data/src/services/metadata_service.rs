@@ -8,9 +8,13 @@ use std::{
 
 use cosmox_api::metadata::{Metadata, MetadataNode, MetadataType};
 use cosmox_configuration::Configuration;
-use sea_orm::EntityTrait;
+use sea_orm::{DatabaseConnection, EntityTrait};
 
-use crate::{entities::metadata_indexes, get_db_connection};
+use crate::{
+    entities::{metadata_indexes, resources},
+    get_db_connection,
+    services::metadata_reconcile_service,
+};
 
 /// Errors related to metadata operations.
 #[derive(Debug, thiserror::Error)]
@@ -159,23 +163,59 @@ pub async fn query_metadata(
             .scanner
             .metadata_path,
     );
+    query_metadata_db(db.as_ref(), &metadata_path, query).await
+}
 
+pub async fn query_metadata_db(
+    db: &DatabaseConnection,
+    metadata_path: &Path,
+    query: Arc<MetadataQueryRequest>,
+) -> Result<MetadataNode, MetadataError> {
+    let depth = query.depth.max(1);
     match query.root {
-        // Root is a synthetic container: each direct subdirectory of
-        // metadata_path is a top-level metadata node carrying its own
-        // `.metadata`, so the index table is not consulted.
         MetadataQueryKey::Root => {
             let root = Arc::new(Mutex::new(Metadata::<()> {
                 name: "root".into(),
                 metadata_type: MetadataType::Directory,
                 ..Default::default()
             }));
-            load_root_children(&metadata_path, query.depth, &root).await?;
+            let managed = metadata_reconcile_service::load_committed_roots_db(
+                db,
+                metadata_path,
+                None,
+                depth.saturating_sub(1).max(1),
+            )
+            .await
+            .map_err(|err| MetadataError::InternalError(err.to_string()))?;
+            if !managed.is_empty() {
+                root.lock().unwrap().sub_metadatas = managed;
+                return Ok(root);
+            }
+
+            // Compatibility fallback for an unmigrated legacy metadata directory.
+            load_root_children(metadata_path, depth, &root).await?;
             Ok(root)
         }
         MetadataQueryKey::Id(root_node) => {
+            if let Some(row) = resources::Entity::find_by_id(root_node)
+                .one(db)
+                .await
+                .map_err(|err| MetadataError::InternalError(err.to_string()))?
+                && row.node_key.is_some()
+            {
+                return metadata_reconcile_service::load_managed_subtree_db(
+                    db,
+                    metadata_path,
+                    &row,
+                    depth,
+                )
+                .await
+                .map_err(|err| MetadataError::InternalError(err.to_string()));
+            }
+
+            // Legacy pre-reconcile layout compatibility.
             let metadata_index = metadata_indexes::Entity::find_by_id(root_node)
-                .one(db.as_ref())
+                .one(db)
                 .await
                 .inspect_err(|err| log::error!("{err}"))
                 .map_err(|err| {
@@ -186,14 +226,14 @@ pub async fn query_metadata(
 
             match metadata_index {
                 Some(metadata_index) => {
-                    let mut path = metadata_path;
+                    let mut path = metadata_path.to_path_buf();
                     path.push(metadata_index.path);
-                    load_metadata(&path, query.depth)
-                        .await
-                        .and_then(|metadata_tree| match metadata_tree {
+                    load_metadata(&path, depth).await.and_then(
+                        |metadata_tree| match metadata_tree {
                             Some(metadata_tree) => Ok(metadata_tree),
                             None => Err(MetadataError::NotFound(MetadataQueryKey::Id(root_node))),
-                        })
+                        },
+                    )
                 }
                 None => Err(MetadataError::NotFound(MetadataQueryKey::Id(root_node))),
             }

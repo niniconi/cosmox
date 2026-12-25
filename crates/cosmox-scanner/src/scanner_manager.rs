@@ -8,8 +8,9 @@ use cosmox_api::{
     event::{
         Event, EventPayload,
         payloads::{
-            OnMetadataLocalTreeReadyEventCond, OnMetadataLocalTreeReadyEventContext,
-            OnMetadataRawTreeReadyEventCond, OnMetadataRawTreeReadyEventContext,
+            MetadataEnrichMode, OnMetadataLocalTreeReadyEventCond,
+            OnMetadataLocalTreeReadyEventContext, OnMetadataRawTreeReadyEventCond,
+            OnMetadataRawTreeReadyEventContext,
         },
     },
     metadata::{Metadata, MetadataNode, MetadataType},
@@ -123,6 +124,10 @@ pub async fn start_scanner(
                     lid: scanner_context.lid,
                     r#type: scanner_context.library_type.clone(),
                     from_plugins: vec![],
+                    scan_mode: MetadataEnrichMode::Scan,
+                    force: false,
+                    target_handles: vec![],
+                    dirty_handles: vec![],
                 },
             }));
 

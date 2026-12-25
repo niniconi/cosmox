@@ -4,6 +4,8 @@ pub mod file_service;
 pub mod init_service;
 pub mod jwt;
 pub mod libraries_service;
+pub mod library_node;
+pub mod metadata_reconcile_service;
 pub mod metadata_service;
 pub mod resource_service;
 pub mod role_permission_service;

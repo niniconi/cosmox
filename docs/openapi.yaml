@@ -1301,7 +1301,7 @@ paths:
   /api/metadata/{rid}:
     get:
       tags: [Metadata]
-      summary: Get metadata by resource ID (not implemented)
+      summary: Get metadata node by resource ID
       operationId: metadataGet
       security:
         - ApiKeyAuth: []
@@ -1313,19 +1313,58 @@ paths:
             type: integer
             format: int64
       responses:
-        "501":
-          description: Not implemented
+        "200":
+          description: Metadata node
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Metadata"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
-  /api/metadata/query:
+  /api/metadata/query/root:
     get:
       tags: [Metadata]
-      summary: Query metadata tree
-      operationId: metadataQuery
+      summary: Query the metadata tree root
+      description: >-
+        Returns a synthetic root whose children are the committed top-level
+        metadata nodes of all libraries, assembled from `resources.parent_rid`
+        links.
+      operationId: metadataQueryRoot
       security:
         - ApiKeyAuth: []
       parameters:
-        - name: root_node
+        - name: depth
           in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Metadata tree
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Metadata"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/metadata/query/{rid}:
+    get:
+      tags: [Metadata]
+      summary: Query metadata subtree by resource ID
+      description: >-
+        Accepts a committed resource rid and returns its committed subtree.
+      operationId: metadataQueryById
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: rid
+          in: path
           required: true
           schema:
             type: integer
@@ -1344,6 +1383,8 @@ paths:
                 $ref: "#/components/schemas/Message_Metadata"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   # ──────────────── Item (File) ────────────────
   /api/item/push:

@@ -6,7 +6,8 @@ use common::security::check_new_path_safe;
 use cosmox_configuration::Configuration;
 use futures_util::StreamExt;
 use sea_orm::{
-    ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, TryInsertResult,
+    ActiveValue::Set, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, QueryFilter,
+    TryInsertResult,
 };
 use serde::Serialize;
 use tokio::{
@@ -223,10 +224,13 @@ pub async fn pull_item_by_named_file_db(
 
 pub async fn push_item_link(link: Url) -> Result<u64, anyhow::Error> {
     let db = get_db_connection().await;
-    push_item_link_db(&db, link).await
+    push_item_link_db(db.as_ref(), link).await
 }
 
-pub async fn push_item_link_db(db: &DatabaseConnection, link: Url) -> Result<u64, anyhow::Error> {
+pub async fn push_item_link_db<C: ConnectionTrait>(
+    db: &C,
+    link: Url,
+) -> Result<u64, anyhow::Error> {
     let link_string = link.to_string();
     let path_hash = sha256_hex(&link_string);
 
