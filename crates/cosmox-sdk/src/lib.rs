@@ -16,11 +16,11 @@ use crate::types::{
     LibraryQueryRequest, LibraryType, LogFileInfo, Metadata, MetadataExtend, MetadataQueryKey,
     Permission, PermissionAddRequest, PluginConfig, PluginHealth, PluginQueryItem,
     PluginQueryRequest, PushResponse, Resource, ResourceAddRequest, ResourceModifyRequest,
-    ResourceQueryRequest, Role, RoleAddRequest, RoleLinkPermissionAddRequest, ScannerInfo,
-    ScannerStatus, ScannerTaskAddRequest, SearchRequest, SystemInfo, SystemLogRequest,
-    SystemLogResponse, Tag, TagAddRequest, TagCatalogEntry, TagGroup, TagGroupAddRequest,
-    TagGroupDeleteRequest, TagGroupQueryRequest, TagQueryRequest, User, UserLogin,
-    UserQueryRequest, UserResp, UserRoleAddRequest, UserSignUp,
+    ResourceQueryRequest, Role, RoleAddRequest, RoleLinkPermissionAddRequest, ScanTask,
+    ScanTaskAddRequest, ScanTaskQueryRequest, ScannerInfo, SearchRequest, SystemInfo,
+    SystemLogRequest, SystemLogResponse, Tag, TagAddRequest, TagCatalogEntry, TagGroup,
+    TagGroupAddRequest, TagGroupDeleteRequest, TagGroupQueryRequest, TagQueryRequest, User,
+    UserLogin, UserQueryRequest, UserResp, UserRoleAddRequest, UserSignUp,
 };
 
 pub use error::SdkError;
@@ -130,11 +130,11 @@ pub trait Api {
     fn plugin_disable(&self, name: String) -> ApiFuture<'_, ()>;
     fn plugin_reload(&self, name: String) -> ApiFuture<'_, ()>;
 
-    fn scanner_scan(&self, lid: u64) -> ApiFuture<'_, String>;
-    fn scanner_scan_all(&self) -> ApiFuture<'_, String>;
-    fn scanner_get_status(&self) -> ApiFuture<'_, ScannerStatus>;
+    fn scanner_task_add(&self, payload: ScanTaskAddRequest) -> ApiFuture<'_, ScanTask>;
+    fn scanner_task_get(&self, id: u64) -> ApiFuture<'_, ScanTask>;
+    fn scanner_task_query(&self, params: ScanTaskQueryRequest) -> ApiFuture<'_, Vec<ScanTask>>;
+    fn scanner_task_cancel(&self, id: u64) -> ApiFuture<'_, ScanTask>;
     fn scanner_info(&self) -> ApiFuture<'_, ScannerInfo>;
-    fn scanner_add_task(&self, payload: ScannerTaskAddRequest) -> ApiFuture<'_, ()>;
 
     fn metadata_query<T: MetadataExtend>(
         &self,

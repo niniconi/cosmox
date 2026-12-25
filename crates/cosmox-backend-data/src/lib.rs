@@ -30,6 +30,8 @@ pub mod define {
     define_type! {Setting, settings}
     define_type! {Role, roles}
     define_type! {ScanFile, scan_files}
+    define_type! {ScanRun, scan_runs}
+    define_type! {ScanTask, scan_tasks}
     define_type! {Tag, tags}
     define_type! {Type, types}
     define_type! {UsersRelatedRoles, users_related_roles}
@@ -95,6 +97,9 @@ pub async fn get_db_connection() -> Arc<DatabaseConnection> {
 }
 
 pub async fn init() -> Result<(), Box<dyn Error>> {
-    let _ = get_db_connection().await;
+    let db = get_db_connection().await;
+    if let Err(err) = services::scan_task_service::fail_interrupted_tasks_db(db.as_ref()).await {
+        log::error!("Failed to mark interrupted scan tasks: {err}");
+    }
     Ok(())
 }

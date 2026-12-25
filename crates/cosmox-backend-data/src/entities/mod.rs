@@ -15,6 +15,8 @@ pub mod resources_related_tags;
 pub mod roles;
 pub mod roles_related_permissions;
 pub mod scan_files;
+pub mod scan_runs;
+pub mod scan_tasks;
 pub mod settings;
 pub mod tag_groups;
 pub mod tags;

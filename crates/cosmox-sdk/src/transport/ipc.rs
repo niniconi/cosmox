@@ -8,11 +8,11 @@ use crate::{
         MetadataQueryKey, Permission, PermissionAddRequest, PluginConfig, PluginHealth,
         PluginQueryItem, PluginQueryRequest, PushResponse, Resource, ResourceAddRequest,
         ResourceModifyRequest, ResourceQueryRequest, Role, RoleAddRequest,
-        RoleLinkPermissionAddRequest, ScannerInfo, ScannerStatus, ScannerTaskAddRequest,
-        SearchRequest, SystemInfo, SystemLogRequest, SystemLogResponse, Tag, TagAddRequest,
-        TagCatalogEntry, TagGroup, TagGroupAddRequest, TagGroupDeleteRequest, TagGroupQueryRequest,
-        TagQueryRequest, User, UserLogin, UserQueryRequest, UserResp, UserRoleAddRequest,
-        UserSignUp,
+        RoleLinkPermissionAddRequest, ScanTask, ScanTaskAddRequest, ScanTaskQueryRequest,
+        ScannerInfo, SearchRequest, SystemInfo, SystemLogRequest, SystemLogResponse, Tag,
+        TagAddRequest, TagCatalogEntry, TagGroup, TagGroupAddRequest, TagGroupDeleteRequest,
+        TagGroupQueryRequest, TagQueryRequest, User, UserLogin, UserQueryRequest, UserResp,
+        UserRoleAddRequest, UserSignUp,
     },
 };
 
@@ -465,7 +465,7 @@ impl Api for IpcApi {
         })
     }
 
-    fn scanner_scan(&self, _lid: u64) -> ApiFuture<'_, String> {
+    fn scanner_task_add(&self, _payload: ScanTaskAddRequest) -> ApiFuture<'_, ScanTask> {
         Box::pin(async {
             Err(SdkError::Internal(
                 "IPC transport not implemented yet".into(),
@@ -473,7 +473,7 @@ impl Api for IpcApi {
         })
     }
 
-    fn scanner_scan_all(&self) -> ApiFuture<'_, String> {
+    fn scanner_task_get(&self, _id: u64) -> ApiFuture<'_, ScanTask> {
         Box::pin(async {
             Err(SdkError::Internal(
                 "IPC transport not implemented yet".into(),
@@ -481,7 +481,15 @@ impl Api for IpcApi {
         })
     }
 
-    fn scanner_get_status(&self) -> ApiFuture<'_, ScannerStatus> {
+    fn scanner_task_query(&self, _params: ScanTaskQueryRequest) -> ApiFuture<'_, Vec<ScanTask>> {
+        Box::pin(async {
+            Err(SdkError::Internal(
+                "IPC transport not implemented yet".into(),
+            ))
+        })
+    }
+
+    fn scanner_task_cancel(&self, _id: u64) -> ApiFuture<'_, ScanTask> {
         Box::pin(async {
             Err(SdkError::Internal(
                 "IPC transport not implemented yet".into(),
@@ -490,14 +498,6 @@ impl Api for IpcApi {
     }
 
     fn scanner_info(&self) -> ApiFuture<'_, ScannerInfo> {
-        Box::pin(async {
-            Err(SdkError::Internal(
-                "IPC transport not implemented yet".into(),
-            ))
-        })
-    }
-
-    fn scanner_add_task(&self, _payload: ScannerTaskAddRequest) -> ApiFuture<'_, ()> {
         Box::pin(async {
             Err(SdkError::Internal(
                 "IPC transport not implemented yet".into(),

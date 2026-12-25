@@ -1,4 +1,4 @@
-//! Integration tests for item scrape state and scan_files persistence.
+//! Integration tests for item scrape state, scan tasks and scan_files persistence.
 
 mod common;
 
@@ -7,7 +7,8 @@ use cosmox_backend_data::{
     entities::scan_files,
     services::{
         resource_service::{self, ResourceAddRequest},
-        scan_state_service::{self, ItemStateUpdate, item_status},
+        scan_state_service::{self, ItemStateUpdate, ScanMode, item_status, run_status},
+        scan_task_service::{self, ScanTaskAddRequest, ScanTaskQueryRequest, ScanTaskScope},
     },
 };
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
@@ -15,7 +16,7 @@ use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use common::{TestContext, helpers};
 
 #[tokio::test]
-async fn item_states_track_dirty_transitions() {
+async fn item_states_and_scan_tasks_track_lifecycle() {
     let ctx = TestContext::new().await;
     let uid = helpers::create_user(&ctx.db, "scan_state_user").await;
     let lid =
@@ -32,6 +33,80 @@ async fn item_states_track_dirty_transitions() {
     )
     .await
     .expect("create resource failed");
+
+    let request = ScanTaskAddRequest {
+        mode: ScanMode::Scan,
+        scope: ScanTaskScope::Library { lid },
+        force: false,
+        ttl_secs: None,
+    };
+    let task = scan_task_service::create_task_db(&ctx.db, &request, &[lid])
+        .await
+        .expect("create scan task failed");
+    assert_eq!(task.status, run_status::QUEUED);
+    assert_eq!(task.started_at, None);
+    assert_eq!(task.runs[0].started_at, None);
+    assert_eq!(task.runs.len(), 1);
+    let run_id = task.runs[0].id;
+
+    assert_eq!(
+        scan_task_service::create_task_db(&ctx.db, &request, &[lid])
+            .await
+            .unwrap_err()
+            .to_string(),
+        format!("Library '{lid}' already has an active scan.")
+    );
+
+    let loaded = scan_task_service::get_task_db(&ctx.db, task.id)
+        .await
+        .expect("get task failed")
+        .expect("task present");
+    assert_eq!(loaded.status, run_status::QUEUED);
+    assert_eq!(loaded.runs.len(), 1);
+
+    scan_task_service::start_task_db(&ctx.db, task.id)
+        .await
+        .expect("start task failed");
+    scan_task_service::start_run_db(&ctx.db, run_id)
+        .await
+        .expect("start run failed");
+    scan_task_service::finish_run_db(
+        &ctx.db,
+        run_id,
+        run_status::SUCCEEDED,
+        &Default::default(),
+        None,
+    )
+    .await
+    .expect("finish run failed");
+    scan_task_service::finish_task_db(
+        &ctx.db,
+        task.id,
+        run_status::SUCCEEDED,
+        &Default::default(),
+        None,
+    )
+    .await
+    .expect("finish task failed");
+
+    let loaded = scan_task_service::get_task_db(&ctx.db, task.id)
+        .await
+        .expect("get finished task failed")
+        .expect("task present");
+    assert_eq!(loaded.status, run_status::SUCCEEDED);
+    assert!(loaded.started_at.is_some());
+    assert_eq!(loaded.runs[0].status, run_status::SUCCEEDED);
+    assert!(loaded.runs[0].started_at.is_some());
+
+    // A queued task can be cancelled before the worker starts.
+    let queued = scan_task_service::create_task_db(&ctx.db, &request, &[lid])
+        .await
+        .expect("create queued task failed");
+    let cancelled = scan_task_service::cancel_task_db(&ctx.db, queued.id)
+        .await
+        .expect("cancel queued task failed");
+    assert_eq!(cancelled.status, run_status::CANCELLED);
+    assert_eq!(cancelled.runs[0].status, run_status::CANCELLED);
 
     let update = ItemStateUpdate {
         status: item_status::CLEAN.into(),
@@ -116,6 +191,120 @@ async fn item_states_track_dirty_transitions() {
 }
 
 #[tokio::test]
+async fn concurrent_task_creation_is_serialized() {
+    let ctx = TestContext::new().await;
+    let uid = helpers::create_user(&ctx.db, "scan_concurrent_user").await;
+    let lid = helpers::create_library(
+        &ctx.db,
+        "concurrent_lib",
+        uid,
+        "Anime",
+        "cosmox_scan_concurrent",
+    )
+    .await;
+    let request = ScanTaskAddRequest {
+        mode: ScanMode::Scan,
+        scope: ScanTaskScope::Library { lid },
+        force: false,
+        ttl_secs: None,
+    };
+
+    let lids = [lid];
+    let (first, second) = tokio::join!(
+        scan_task_service::create_task_db(&ctx.db, &request, &lids),
+        scan_task_service::create_task_db(&ctx.db, &request, &lids),
+    );
+    let results = [first, second];
+    assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
+    assert!(results.iter().any(|result| matches!(
+        result,
+        Err(scan_task_service::ScanTaskError::AlreadyRunning(_))
+    )));
+    if let Some(task) = results.into_iter().find_map(Result::ok) {
+        let _ = scan_task_service::cancel_task_db(&ctx.db, task.id).await;
+    }
+}
+
+#[tokio::test]
+async fn query_tasks_honors_sort_by() {
+    let ctx = TestContext::new().await;
+    let uid = helpers::create_user(&ctx.db, "scan_sort_user").await;
+    let lid = helpers::create_library(&ctx.db, "sort_lib", uid, "Anime", "cosmox_scan_sort").await;
+    let request = ScanTaskAddRequest {
+        mode: ScanMode::Scan,
+        scope: ScanTaskScope::Library { lid },
+        force: false,
+        ttl_secs: None,
+    };
+
+    let first = scan_task_service::create_task_db(&ctx.db, &request, &[lid])
+        .await
+        .expect("create first task");
+    scan_task_service::finish_run_db(
+        &ctx.db,
+        first.runs[0].id,
+        run_status::SUCCEEDED,
+        &Default::default(),
+        None,
+    )
+    .await
+    .expect("finish first run");
+    scan_task_service::finish_task_db(
+        &ctx.db,
+        first.id,
+        run_status::SUCCEEDED,
+        &Default::default(),
+        None,
+    )
+    .await
+    .expect("finish first task");
+    let second = scan_task_service::create_task_db(&ctx.db, &request, &[lid])
+        .await
+        .expect("create second task");
+    scan_task_service::finish_run_db(
+        &ctx.db,
+        second.runs[0].id,
+        run_status::SUCCEEDED,
+        &Default::default(),
+        None,
+    )
+    .await
+    .expect("finish second run");
+    scan_task_service::finish_task_db(
+        &ctx.db,
+        second.id,
+        run_status::SUCCEEDED,
+        &Default::default(),
+        None,
+    )
+    .await
+    .expect("finish second task");
+
+    let mut params = ScanTaskQueryRequest {
+        sort: Some("id".into()),
+        ..Default::default()
+    };
+    let (tasks, _) = scan_task_service::query_tasks_db(&ctx.db, &params)
+        .await
+        .expect("query tasks");
+    let ids = tasks.iter().map(|task| task.id).collect::<Vec<_>>();
+    assert_eq!(ids, vec![first.id, second.id]);
+
+    params.sort = None;
+    params.scope = Some("library".into());
+    let (filtered, _) = scan_task_service::query_tasks_db(&ctx.db, &params)
+        .await
+        .expect("query by scope");
+    assert_eq!(filtered.len(), 2);
+
+    params.scope = Some("items".into());
+    let (filtered, _) = scan_task_service::query_tasks_db(&ctx.db, &params)
+        .await
+        .expect("query by items scope");
+    assert!(filtered.is_empty());
+}
+
+#[tokio::test]
 async fn scan_files_reconcile_tracks_presence() {
     use scan_state_service::ScanFileObservation;
 
@@ -154,4 +343,66 @@ async fn scan_files_reconcile_tracks_presence() {
     let absent: Vec<_> = rows.iter().filter(|r| !r.present).collect();
     assert_eq!(absent.len(), 1);
     assert_eq!(absent[0].last_seen_scan_id, 2);
+}
+
+#[tokio::test]
+async fn cancelled_task_is_not_resurrected_by_worker_updates() {
+    let ctx = TestContext::new().await;
+    let uid = helpers::create_user(&ctx.db, "scan_cancel_guard_user").await;
+    let lid = helpers::create_library(
+        &ctx.db,
+        "cancel_guard_lib",
+        uid,
+        "Anime",
+        "cosmox_scan_cancel_guard",
+    )
+    .await;
+    let request = ScanTaskAddRequest {
+        mode: ScanMode::Scan,
+        scope: ScanTaskScope::Library { lid },
+        force: false,
+        ttl_secs: None,
+    };
+    let task = scan_task_service::create_task_db(&ctx.db, &request, &[lid])
+        .await
+        .expect("create task");
+    let cancelled = scan_task_service::cancel_task_db(&ctx.db, task.id)
+        .await
+        .expect("cancel queued task");
+    assert_eq!(cancelled.status, run_status::CANCELLED);
+
+    // A racing worker must not restart a cancelled task or overwrite its cancelled status.
+    let started = scan_task_service::start_task_db(&ctx.db, task.id)
+        .await
+        .expect("start_task_db");
+    assert!(!started);
+    let run_started = scan_task_service::start_run_db(&ctx.db, task.runs[0].id)
+        .await
+        .expect("start_run_db");
+    assert!(!run_started);
+    scan_task_service::finish_task_db(
+        &ctx.db,
+        task.id,
+        run_status::SUCCEEDED,
+        &Default::default(),
+        None,
+    )
+    .await
+    .expect("finish_task_db");
+    scan_task_service::finish_run_db(
+        &ctx.db,
+        task.runs[0].id,
+        run_status::SUCCEEDED,
+        &Default::default(),
+        None,
+    )
+    .await
+    .expect("finish_run_db");
+
+    let loaded = scan_task_service::get_task_db(&ctx.db, task.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(loaded.status, run_status::CANCELLED);
+    assert_eq!(loaded.runs[0].status, run_status::CANCELLED);
 }

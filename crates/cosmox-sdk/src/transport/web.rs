@@ -13,11 +13,11 @@ use crate::{
         Metadata, MetadataExtend, MetadataQueryKey, Permission, PermissionAddRequest, PluginConfig,
         PluginHealth, PluginQueryItem, PluginQueryRequest, PushResponse, Resource,
         ResourceAddRequest, ResourceModifyRequest, ResourceQueryRequest, Role, RoleAddRequest,
-        RoleLinkPermissionAddRequest, ScannerInfo, ScannerStatus, ScannerTaskAddRequest,
-        SearchRequest, SystemInfo, SystemLogRequest, SystemLogResponse, Tag, TagAddRequest,
-        TagCatalogEntry, TagGroup, TagGroupAddRequest, TagGroupDeleteRequest, TagGroupQueryRequest,
-        TagQueryRequest, User, UserLogin, UserQueryRequest, UserResp, UserRoleAddRequest,
-        UserSignUp,
+        RoleLinkPermissionAddRequest, ScanTask, ScanTaskAddRequest, ScanTaskQueryRequest,
+        ScannerInfo, SearchRequest, SystemInfo, SystemLogRequest, SystemLogResponse, Tag,
+        TagAddRequest, TagCatalogEntry, TagGroup, TagGroupAddRequest, TagGroupDeleteRequest,
+        TagGroupQueryRequest, TagQueryRequest, User, UserLogin, UserQueryRequest, UserResp,
+        UserRoleAddRequest, UserSignUp,
     },
 };
 
@@ -668,24 +668,27 @@ impl Api for HttpApi {
         Box::pin(async move { self.post_path(&format!("/plugin/{name}/reload")).await })
     }
 
-    fn scanner_scan(&self, lid: u64) -> ApiFuture<'_, String> {
-        Box::pin(async move { self.post_path(&format!("/scanner/scan/{lid}")).await })
+    fn scanner_task_add(&self, payload: ScanTaskAddRequest) -> ApiFuture<'_, ScanTask> {
+        Box::pin(async move { self.post("/scanner/task/add", &payload).await })
     }
 
-    fn scanner_scan_all(&self) -> ApiFuture<'_, String> {
-        Box::pin(async move { self.post_path("/scanner/scan/all").await })
+    fn scanner_task_get(&self, id: u64) -> ApiFuture<'_, ScanTask> {
+        Box::pin(async move { self.get(&format!("/scanner/task/{id}")).await })
     }
 
-    fn scanner_get_status(&self) -> ApiFuture<'_, ScannerStatus> {
-        Box::pin(async move { self.get("/scanner/status").await })
+    fn scanner_task_query(&self, params: ScanTaskQueryRequest) -> ApiFuture<'_, Vec<ScanTask>> {
+        Box::pin(async move {
+            let qs = build_page_query(&params);
+            self.get(&format!("/scanner/task/query{qs}")).await
+        })
+    }
+
+    fn scanner_task_cancel(&self, id: u64) -> ApiFuture<'_, ScanTask> {
+        Box::pin(async move { self.post_path(&format!("/scanner/task/{id}/cancel")).await })
     }
 
     fn scanner_info(&self) -> ApiFuture<'_, ScannerInfo> {
         Box::pin(async move { self.get("/scanner/info").await })
-    }
-
-    fn scanner_add_task(&self, payload: ScannerTaskAddRequest) -> ApiFuture<'_, ()> {
-        Box::pin(async move { self.post("/scanner/task/add", &payload).await })
     }
 
     fn metadata_query<T: MetadataExtend>(

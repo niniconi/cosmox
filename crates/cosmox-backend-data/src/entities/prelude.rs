@@ -13,6 +13,8 @@ pub use super::resources_related_tags::Entity as ResourcesRelatedTags;
 pub use super::roles::Entity as Roles;
 pub use super::roles_related_permissions::Entity as RolesRelatedPermissions;
 pub use super::scan_files::Entity as ScanFiles;
+pub use super::scan_runs::Entity as ScanRuns;
+pub use super::scan_tasks::Entity as ScanTasks;
 pub use super::settings::Entity as Settings;
 pub use super::tag_groups::Entity as TagGroups;
 pub use super::tags::Entity as Tags;

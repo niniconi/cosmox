@@ -39,9 +39,6 @@ pub enum IpcEndpoint {
     // User
     GetUser(u64),
     QueryUser,
-    // Scanner
-    ScanLibrary(u64),
-    ScanAll,
     // Search
     Search,
     // Init

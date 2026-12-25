@@ -305,16 +305,6 @@ pub(super) async fn handle_query_user(token: Option<String>, payload: Vec<u8>) -
     )
 }
 
-pub(super) async fn handle_scan_library(token: Option<String>, lid: u64) -> IpcResponse {
-    let mut ctx = make_context(token);
-    handle_api!(api::scanner::scan(&mut ctx, lid), data, data.to_string())
-}
-
-pub(super) async fn handle_scan_all(token: Option<String>) -> IpcResponse {
-    let mut ctx = make_context(token);
-    handle_api!(api::scanner::scan_all(&mut ctx), data, data.to_string())
-}
-
 pub(super) async fn handle_search(token: Option<String>, payload: Vec<u8>) -> IpcResponse {
     let params = match json_payload::<SearchRequest>(&payload) {
         Ok(r) => r,
@@ -517,8 +507,6 @@ pub(super) async fn dispatch(request: IpcRequest) -> IpcResponse {
         }
         IpcEndpoint::GetUser(uid) => handle_get_user(token, uid).await,
         IpcEndpoint::QueryUser => handle_query_user(token, payload).await,
-        IpcEndpoint::ScanLibrary(lid) => handle_scan_library(token, lid).await,
-        IpcEndpoint::ScanAll => handle_scan_all(token).await,
         IpcEndpoint::Search => handle_search(token, payload).await,
         IpcEndpoint::Initialize => handle_initialize(token, payload).await,
         IpcEndpoint::GetSubPath => handle_get_sub_path(token, payload).await,

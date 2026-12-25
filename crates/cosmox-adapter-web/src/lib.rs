@@ -133,10 +133,10 @@ pub fn server(
                     )
                     .service(
                         web::scope("/scanner")
-                            .service(scanner_controller::scan_all)
-                            .service(scanner_controller::scan)
-                            .service(scanner_controller::get_status)
                             .service(scanner_controller::add_task)
+                            .service(scanner_controller::query_tasks)
+                            .service(scanner_controller::get_task)
+                            .service(scanner_controller::cancel_task)
                             .service(scanner_controller::info)
                             .service(path_tree_scanner::get_sub_path),
                     )

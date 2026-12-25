@@ -104,7 +104,12 @@ fn check_permissions(
             perm_iter.any(|x| x.name == "Library.View")
         }
 
-        Endpoint::Scan { .. } | Endpoint::ScanAll => perm_iter.any(|x| x.name == "Library.Scan"),
+        Endpoint::AddScanTask | Endpoint::CancelScanTask { .. } => {
+            perm_iter.any(|x| x.name == "Library.Scan")
+        }
+        Endpoint::GetScanTask { .. } | Endpoint::QueryScanTasks | Endpoint::GetScannerInfo => {
+            perm_iter.any(|x| x.name == "Library.View")
+        }
 
         Endpoint::GetMetadata { .. }
         | Endpoint::QueryMetadata

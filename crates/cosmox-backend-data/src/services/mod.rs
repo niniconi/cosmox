@@ -10,6 +10,7 @@ pub mod metadata_service;
 pub mod resource_service;
 pub mod role_permission_service;
 pub mod scan_state_service;
+pub mod scan_task_service;
 pub mod scanner_service;
 pub mod search_service;
 pub mod system_service;

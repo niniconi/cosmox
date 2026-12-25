@@ -398,19 +398,95 @@ pub struct PluginQueryItem {
 
 // -- Scanner --
 
-#[derive(Debug, Serialize)]
-pub struct ScannerTaskAddRequest {
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScanTaskMode {
+    Scan,
+    Refresh,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ScanTaskScope {
+    All,
+    Library { lid: u64 },
+    Libraries { lids: Vec<u64> },
+    Items { lid: u64, rids: Vec<u64> },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScanTaskAddRequest {
+    pub mode: ScanTaskMode,
+    pub scope: ScanTaskScope,
+    pub force: bool,
+    pub ttl_secs: Option<i64>,
+}
+
+impl Default for ScanTaskAddRequest {
+    fn default() -> Self {
+        Self {
+            mode: ScanTaskMode::Scan,
+            scope: ScanTaskScope::All,
+            force: false,
+            ttl_secs: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ScanTaskQueryRequest {
     pub lid: Option<u64>,
-    pub full_scan: Option<bool>,
+    pub status: Option<String>,
+    pub mode: Option<ScanTaskMode>,
+    pub scope: Option<String>,
+    #[serde(rename = "sort_by")]
+    pub sort: Option<String>,
+    pub page: Option<u64>,
+    pub page_size: Option<u64>,
 }
 
-#[derive(Debug, Deserialize)]
-pub struct ScannerStatus {
-    pub scanning: bool,
+#[derive(Debug, Clone, Deserialize)]
+pub struct ScanRun {
+    pub id: u64,
+    pub task_id: u64,
+    pub lid: u64,
+    pub status: String,
+    pub stage: String,
+    pub discovered_count: u64,
+    pub added_count: u64,
+    pub updated_count: u64,
+    pub unchanged_count: u64,
+    pub removed_count: u64,
+    pub scraped_count: u64,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    pub last_error: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ScanTask {
+    pub id: u64,
+    pub mode: ScanTaskMode,
+    pub scope: ScanTaskScope,
+    pub force: bool,
+    pub ttl_secs: Option<i64>,
+    pub status: String,
+    pub stage: String,
     pub current_lid: Option<u64>,
+    pub discovered_count: u64,
+    pub added_count: u64,
+    pub updated_count: u64,
+    pub unchanged_count: u64,
+    pub removed_count: u64,
+    pub scraped_count: u64,
+    pub cancel_requested: bool,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    pub last_error: Option<String>,
+    pub runs: Vec<ScanRun>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct ScannerInfo {
     pub available: bool,
     pub version: Option<String>,

@@ -945,15 +945,112 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
-  /api/scanner/scan/{lid}:
+  /api/scanner/task/add:
     post:
       tags: [Scanner]
-      summary: Scan a specific library
-      operationId: scannerScan
+      summary: Create an asynchronous scan or metadata refresh task
+      operationId: scannerTaskAdd
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScanTaskAddRequest"
+      responses:
+        "200":
+          description: Created task with per-library runs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_ScanTask"
+        "400":
+          description: Invalid task mode/scope combination
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: A target library already has an active scan task
+
+  /api/scanner/task/query:
+    get:
+      tags: [Scanner]
+      summary: Query scan tasks (newest first by default)
+      operationId: scannerTaskQuery
       security:
         - ApiKeyAuth: []
       parameters:
         - name: lid
+          in: query
+          required: false
+          description: Only tasks that have a run for this library
+          schema:
+            type: integer
+            format: int64
+        - name: status
+          in: query
+          required: false
+          description: Filter by task status
+          schema:
+            type: string
+            enum: [queued, running, succeeded, partial_failed, failed, cancelled]
+        - name: mode
+          in: query
+          required: false
+          description: Filter by task mode
+          schema:
+            type: string
+            enum: [scan, refresh]
+        - name: scope
+          in: query
+          required: false
+          description: Filter by task scope type
+          schema:
+            type: string
+            enum: [all, library, libraries, items]
+        - name: sort_by
+          in: query
+          required: false
+          description: >-
+            Column name from scan_tasks; sorts ascending. Omitted or invalid
+            values fall back to id descending.
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          description: Zero-based page index
+          schema:
+            type: integer
+            format: int64
+        - name: page_size
+          in: query
+          required: false
+          description: Number of tasks per page
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Scan tasks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_ScanTaskArray"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/scanner/task/{id}:
+    get:
+      tags: [Scanner]
+      summary: Query one scan task with its per-library runs
+      operationId: scannerTaskGet
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: id
           in: path
           required: true
           schema:
@@ -961,63 +1058,63 @@ paths:
             format: int64
       responses:
         "200":
-          description: Scan started
+          description: Scan task
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Message_String"
+                $ref: "#/components/schemas/Message_ScanTask"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
-  /api/scanner/scan/all:
+  /api/scanner/task/{id}/cancel:
     post:
       tags: [Scanner]
-      summary: Scan all libraries
-      operationId: scannerScanAll
+      summary: Request cancellation of a queued or running scan task
+      description: >-
+        Queued tasks are cancelled immediately. Running tasks are stopped by the
+        cancel watcher: in-flight plugin event calls are cancelled and their partial
+        results discarded, and a reconcile transaction cancelled mid-batch is rolled
+        back.
+      operationId: scannerTaskCancel
       security:
         - ApiKeyAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
       responses:
         "200":
-          description: Scan started for all libraries
+          description: Scan task after the cancellation request
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Message_String"
+                $ref: "#/components/schemas/Message_ScanTask"
         "401":
           $ref: "#/components/responses/Unauthorized"
-
-  /api/scanner/task/add:
-    post:
-      tags: [Scanner]
-      summary: Add scan task (not implemented)
-      operationId: scannerAddTask
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "501":
-          description: Not implemented
-
-  /api/scanner/status:
-    get:
-      tags: [Scanner]
-      summary: Get scanner status (not implemented)
-      operationId: scannerStatus
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "501":
-          description: Not implemented
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /api/scanner/info:
     get:
       tags: [Scanner]
-      summary: Get scanner information (not implemented)
+      summary: Get scanner information
       operationId: scannerInfo
       security:
         - ApiKeyAuth: []
       responses:
-        "501":
-          description: Not implemented
+        "200":
+          description: Scanner information
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_ScannerInfo"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
   # ──────────────── Path Tree ────────────────
   /api/scanner/path/list:
@@ -1386,7 +1483,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  # ──────────────── Item (File) ────────────────
+
   /api/item/push:
     post:
       tags: [Item]
@@ -1928,6 +2025,31 @@ components:
             type: string
         origin_name:
           type: string
+        description:
+          type: string
+        flags:
+          type: integer
+        metadata_type:
+          type: string
+          enum: [File, Directory, Network, Virtual]
+        origin:
+          type: string
+        data_file_map_id:
+          type: integer
+          nullable: true
+        cover_file_map_id:
+          type: integer
+          nullable: true
+        sub_metadatas:
+          type: array
+          items:
+            $ref: "#/components/schemas/MetadataNode"
+        url:
+          type: string
+        extend:
+          type: object
+          additionalProperties:
+            type: string
 
     PushResponse:
       type: object
@@ -2210,3 +2332,109 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/TagCatalogEntry"
+
+    ScanTaskScope:
+      type: object
+      description: >-
+        Fields depend on `type`: `all` has no extra fields, `library` requires
+        `lid`, `libraries` requires `lids`, and `items` requires `lid` and `rids`.
+      required: [type]
+      properties:
+        type: { type: string, enum: [all, library, libraries, items] }
+        lid: { type: integer, format: int64 }
+        lids:
+          type: array
+          items: { type: integer, format: int64 }
+        rids:
+          type: array
+          items: { type: integer, format: int64 }
+
+    ScanTaskAddRequest:
+      type: object
+      required: [mode, scope]
+      properties:
+        mode: { type: string, enum: [scan, refresh] }
+        scope:
+          $ref: "#/components/schemas/ScanTaskScope"
+        force: { type: boolean, default: false }
+        ttl_secs: { type: integer, format: int64, nullable: true }
+
+    ScanRun:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        task_id: { type: integer, format: int64 }
+        lid: { type: integer, format: int64 }
+        status: { type: string, enum: [queued, running, succeeded, partial_failed, failed, cancelled] }
+        stage: { type: string }
+        discovered_count: { type: integer, format: int64 }
+        added_count: { type: integer, format: int64 }
+        updated_count: { type: integer, format: int64 }
+        unchanged_count: { type: integer, format: int64 }
+        removed_count: { type: integer, format: int64 }
+        scraped_count: { type: integer, format: int64, description: Dirty handles dispatched for scrape that were persisted; 0 when the enrich dispatch reported errors }
+        started_at: { type: string, nullable: true, description: Naive UTC datetime string }
+        finished_at: { type: string, nullable: true, description: Naive UTC datetime string }
+        last_error: { type: string, nullable: true }
+
+    ScanTask:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        mode: { type: string, enum: [scan, refresh] }
+        scope:
+          $ref: "#/components/schemas/ScanTaskScope"
+        force: { type: boolean }
+        ttl_secs: { type: integer, format: int64, nullable: true }
+        status: { type: string, enum: [queued, running, succeeded, partial_failed, failed, cancelled] }
+        stage: { type: string }
+        current_lid: { type: integer, format: int64, nullable: true }
+        discovered_count: { type: integer, format: int64 }
+        added_count: { type: integer, format: int64 }
+        updated_count: { type: integer, format: int64 }
+        unchanged_count: { type: integer, format: int64 }
+        removed_count: { type: integer, format: int64 }
+        scraped_count: { type: integer, format: int64, description: Dirty handles dispatched for scrape that were persisted; 0 when the enrich dispatch reported errors }
+        cancel_requested: { type: boolean }
+        started_at: { type: string, nullable: true, description: Naive UTC datetime string }
+        finished_at: { type: string, nullable: true, description: Naive UTC datetime string }
+        last_error: { type: string, nullable: true }
+        runs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScanRun"
+
+    Message_ScanTask:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/MessageEnvelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/ScanTask"
+
+    Message_ScanTaskArray:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/MessageEnvelope"
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: "#/components/schemas/ScanTask"
+
+    ScannerInfo:
+      type: object
+      properties:
+        available: { type: boolean }
+        version: { type: string, nullable: true }
+
+    Message_ScannerInfo:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/MessageEnvelope"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/ScannerInfo"

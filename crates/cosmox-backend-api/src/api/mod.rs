@@ -154,12 +154,14 @@ pub enum Endpoint {
     },
 
     // Scanner
-    Scan {
-        lid: u64,
-    },
-    ScanAll,
     AddScanTask,
-    GetProcessOfScan,
+    GetScanTask {
+        id: u64,
+    },
+    QueryScanTasks,
+    CancelScanTask {
+        id: u64,
+    },
     GetScannerInfo,
     GetSubPath,
 

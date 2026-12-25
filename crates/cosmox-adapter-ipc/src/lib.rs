@@ -110,8 +110,6 @@ mod tests {
             IpcEndpoint::AddTagForResource(600),
             IpcEndpoint::GetUser(700),
             IpcEndpoint::QueryUser,
-            IpcEndpoint::ScanLibrary(800),
-            IpcEndpoint::ScanAll,
             IpcEndpoint::Search,
             IpcEndpoint::Initialize,
             IpcEndpoint::GetSubPath,
