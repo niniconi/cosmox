@@ -16,6 +16,8 @@ pub struct Model {
     pub last_update_datetime: DateTime,
     pub level: u64,
     pub cover: Option<u64>,
+    pub parent_rid: Option<u64>,
+    pub node_key: Option<String>,
     #[sea_orm(
         belongs_to,
         from = "lid",

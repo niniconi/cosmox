@@ -1,0 +1,475 @@
+use sea_orm_migration::prelude::*;
+
+#[derive(DeriveMigrationName)]
+pub struct Migration;
+
+#[async_trait::async_trait]
+impl MigrationTrait for Migration {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .alter_table(
+                Table::alter()
+                    .table(Resources::Table)
+                    .add_column(ColumnDef::new(Resources::ParentRid).big_unsigned().null())
+                    .add_column(ColumnDef::new(Resources::NodeKey).string_len(191).null())
+                    .to_owned(),
+            )
+            .await?;
+
+        manager
+            .create_index(
+                Index::create()
+                    .name("idx_resources_lid_parent")
+                    .table(Resources::Table)
+                    .col(Resources::Lid)
+                    .col(Resources::ParentRid)
+                    .to_owned(),
+            )
+            .await?;
+
+        // MySQL unique indexes allow multiple NULLs, so legacy rows (node_key = NULL)
+        // do not block this migration and can be adopted lazily on the next scan.
+        manager
+            .create_index(
+                Index::create()
+                    .name("resources_lid_node_key_unique")
+                    .table(Resources::Table)
+                    .col(Resources::Lid)
+                    .col(Resources::NodeKey)
+                    .unique()
+                    .to_owned(),
+            )
+            .await?;
+
+        manager
+            .create_table(
+                Table::create()
+                    .table(ScanTasks::Table)
+                    .if_not_exists()
+                    .col(
+                        ColumnDef::new(ScanTasks::Id)
+                            .big_unsigned()
+                            .not_null()
+                            .auto_increment()
+                            .primary_key(),
+                    )
+                    .col(
+                        ColumnDef::new(ScanTasks::Mode)
+                            .string_len(32)
+                            .not_null()
+                            .default("scan"),
+                    )
+                    .col(ColumnDef::new(ScanTasks::ScopeJson).text().not_null())
+                    .col(
+                        ColumnDef::new(ScanTasks::Force)
+                            .boolean()
+                            .not_null()
+                            .default(false),
+                    )
+                    .col(ColumnDef::new(ScanTasks::TtlSecs).big_integer().null())
+                    .col(
+                        ColumnDef::new(ScanTasks::Status)
+                            .string_len(32)
+                            .not_null()
+                            .default("queued"),
+                    )
+                    .col(
+                        ColumnDef::new(ScanTasks::Stage)
+                            .string_len(32)
+                            .not_null()
+                            .default("queued"),
+                    )
+                    .col(ColumnDef::new(ScanTasks::CurrentLid).big_unsigned().null())
+                    .col(
+                        ColumnDef::new(ScanTasks::DiscoveredCount)
+                            .big_unsigned()
+                            .not_null()
+                            .default(0),
+                    )
+                    .col(
+                        ColumnDef::new(ScanTasks::AddedCount)
+                            .big_unsigned()
+                            .not_null()
+                            .default(0),
+                    )
+                    .col(
+                        ColumnDef::new(ScanTasks::UpdatedCount)
+                            .big_unsigned()
+                            .not_null()
+                            .default(0),
+                    )
+                    .col(
+                        ColumnDef::new(ScanTasks::UnchangedCount)
+                            .big_unsigned()
+                            .not_null()
+                            .default(0),
+                    )
+                    .col(
+                        ColumnDef::new(ScanTasks::RemovedCount)
+                            .big_unsigned()
+                            .not_null()
+                            .default(0),
+                    )
+                    .col(
+                        ColumnDef::new(ScanTasks::ScrapedCount)
+                            .big_unsigned()
+                            .not_null()
+                            .default(0),
+                    )
+                    .col(
+                        ColumnDef::new(ScanTasks::CancelRequested)
+                            .boolean()
+                            .not_null()
+                            .default(false),
+                    )
+                    .col(ColumnDef::new(ScanTasks::StartedAt).date_time().null())
+                    .col(ColumnDef::new(ScanTasks::FinishedAt).date_time().null())
+                    .col(ColumnDef::new(ScanTasks::LastError).text().null())
+                    .index(
+                        Index::create()
+                            .name("idx_scan_tasks_status")
+                            .col(ScanTasks::Status),
+                    )
+                    .index(
+                        Index::create()
+                            .name("idx_scan_tasks_started")
+                            .col(ScanTasks::StartedAt),
+                    )
+                    .to_owned(),
+            )
+            .await?;
+
+        manager
+            .create_table(
+                Table::create()
+                    .table(ScanRuns::Table)
+                    .if_not_exists()
+                    .col(
+                        ColumnDef::new(ScanRuns::Id)
+                            .big_unsigned()
+                            .not_null()
+                            .auto_increment()
+                            .primary_key(),
+                    )
+                    .col(ColumnDef::new(ScanRuns::TaskId).big_unsigned().not_null())
+                    .col(ColumnDef::new(ScanRuns::Lid).big_unsigned().not_null())
+                    .col(
+                        ColumnDef::new(ScanRuns::Status)
+                            .string_len(32)
+                            .not_null()
+                            .default("queued"),
+                    )
+                    .col(
+                        ColumnDef::new(ScanRuns::Stage)
+                            .string_len(32)
+                            .not_null()
+                            .default("queued"),
+                    )
+                    .col(
+                        ColumnDef::new(ScanRuns::DiscoveredCount)
+                            .big_unsigned()
+                            .not_null()
+                            .default(0),
+                    )
+                    .col(
+                        ColumnDef::new(ScanRuns::AddedCount)
+                            .big_unsigned()
+                            .not_null()
+                            .default(0),
+                    )
+                    .col(
+                        ColumnDef::new(ScanRuns::UpdatedCount)
+                            .big_unsigned()
+                            .not_null()
+                            .default(0),
+                    )
+                    .col(
+                        ColumnDef::new(ScanRuns::UnchangedCount)
+                            .big_unsigned()
+                            .not_null()
+                            .default(0),
+                    )
+                    .col(
+                        ColumnDef::new(ScanRuns::RemovedCount)
+                            .big_unsigned()
+                            .not_null()
+                            .default(0),
+                    )
+                    .col(
+                        ColumnDef::new(ScanRuns::ScrapedCount)
+                            .big_unsigned()
+                            .not_null()
+                            .default(0),
+                    )
+                    .col(ColumnDef::new(ScanRuns::StartedAt).date_time().null())
+                    .col(ColumnDef::new(ScanRuns::FinishedAt).date_time().null())
+                    .col(ColumnDef::new(ScanRuns::LastError).text().null())
+                    .foreign_key(
+                        ForeignKey::create()
+                            .name("fk-scan_runs-task_id")
+                            .from(ScanRuns::Table, ScanRuns::TaskId)
+                            .to(ScanTasks::Table, ScanTasks::Id)
+                            .on_delete(ForeignKeyAction::Cascade)
+                            .on_update(ForeignKeyAction::Cascade),
+                    )
+                    .foreign_key(
+                        ForeignKey::create()
+                            .name("fk-scan_runs-lid")
+                            .from(ScanRuns::Table, ScanRuns::Lid)
+                            .to(Libraries::Table, Libraries::Lid)
+                            .on_delete(ForeignKeyAction::Cascade)
+                            .on_update(ForeignKeyAction::Cascade),
+                    )
+                    .index(
+                        Index::create()
+                            .name("idx_scan_runs_task")
+                            .col(ScanRuns::TaskId),
+                    )
+                    .index(
+                        Index::create()
+                            .name("idx_scan_runs_lid_started")
+                            .col(ScanRuns::Lid)
+                            .col(ScanRuns::StartedAt),
+                    )
+                    .to_owned(),
+            )
+            .await?;
+
+        manager
+            .create_table(
+                Table::create()
+                    .table(MetadataItemStates::Table)
+                    .if_not_exists()
+                    .col(
+                        ColumnDef::new(MetadataItemStates::Rid)
+                            .big_unsigned()
+                            .not_null()
+                            .primary_key(),
+                    )
+                    .col(
+                        ColumnDef::new(MetadataItemStates::Status)
+                            .string_len(32)
+                            .not_null(),
+                    )
+                    .col(
+                        ColumnDef::new(MetadataItemStates::LastScrapedAt)
+                            .date_time()
+                            .null(),
+                    )
+                    .col(
+                        ColumnDef::new(MetadataItemStates::LastAttemptAt)
+                            .date_time()
+                            .null(),
+                    )
+                    .col(
+                        ColumnDef::new(MetadataItemStates::InputSignature)
+                            .string_len(64)
+                            .null(),
+                    )
+                    .col(
+                        ColumnDef::new(MetadataItemStates::EnrichmentSignature)
+                            .string_len(64)
+                            .null(),
+                    )
+                    .col(ColumnDef::new(MetadataItemStates::LastError).text().null())
+                    .col(
+                        ColumnDef::new(MetadataItemStates::UpdatedAt)
+                            .date_time()
+                            .not_null(),
+                    )
+                    .foreign_key(
+                        ForeignKey::create()
+                            .name("fk-metadata_item_states-rid")
+                            .from(MetadataItemStates::Table, MetadataItemStates::Rid)
+                            .to(Resources::Table, Resources::Rid)
+                            .on_delete(ForeignKeyAction::Cascade)
+                            .on_update(ForeignKeyAction::Cascade),
+                    )
+                    .to_owned(),
+            )
+            .await?;
+
+        manager
+            .create_table(
+                Table::create()
+                    .table(ScanFiles::Table)
+                    .if_not_exists()
+                    .col(
+                        ColumnDef::new(ScanFiles::Id)
+                            .big_unsigned()
+                            .not_null()
+                            .auto_increment()
+                            .primary_key(),
+                    )
+                    .col(ColumnDef::new(ScanFiles::Lid).big_unsigned().not_null())
+                    .col(ColumnDef::new(ScanFiles::UrlHash).string_len(64).not_null())
+                    .col(
+                        ColumnDef::new(ScanFiles::Size)
+                            .big_unsigned()
+                            .not_null()
+                            .default(0),
+                    )
+                    .col(
+                        ColumnDef::new(ScanFiles::ModifiedAt)
+                            .big_unsigned()
+                            .not_null()
+                            .default(0),
+                    )
+                    .col(
+                        ColumnDef::new(ScanFiles::Present)
+                            .boolean()
+                            .not_null()
+                            .default(true),
+                    )
+                    .col(
+                        ColumnDef::new(ScanFiles::LastSeenScanId)
+                            .big_unsigned()
+                            .not_null()
+                            .default(0),
+                    )
+                    .foreign_key(
+                        ForeignKey::create()
+                            .name("fk-scan_files-lid")
+                            .from(ScanFiles::Table, ScanFiles::Lid)
+                            .to(Libraries::Table, Libraries::Lid)
+                            .on_delete(ForeignKeyAction::Cascade)
+                            .on_update(ForeignKeyAction::Cascade),
+                    )
+                    .index(
+                        Index::create()
+                            .name("scan_files_lid_url_hash_unique")
+                            .table(ScanFiles::Table)
+                            .col(ScanFiles::Lid)
+                            .col(ScanFiles::UrlHash)
+                            .unique(),
+                    )
+                    .to_owned(),
+            )
+            .await?;
+
+        Ok(())
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .drop_table(Table::drop().table(ScanFiles::Table).to_owned())
+            .await?;
+        manager
+            .drop_table(Table::drop().table(MetadataItemStates::Table).to_owned())
+            .await?;
+        manager
+            .drop_table(Table::drop().table(ScanRuns::Table).to_owned())
+            .await?;
+        manager
+            .drop_table(Table::drop().table(ScanTasks::Table).to_owned())
+            .await?;
+        manager
+            .drop_index(
+                Index::drop()
+                    .name("resources_lid_node_key_unique")
+                    .table(Resources::Table)
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .drop_index(
+                Index::drop()
+                    .name("idx_resources_lid_parent")
+                    .table(Resources::Table)
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .alter_table(
+                Table::alter()
+                    .table(Resources::Table)
+                    .drop_column(Resources::NodeKey)
+                    .drop_column(Resources::ParentRid)
+                    .to_owned(),
+            )
+            .await?;
+        Ok(())
+    }
+}
+
+#[derive(DeriveIden)]
+enum Resources {
+    Table,
+    Rid,
+    Lid,
+    ParentRid,
+    NodeKey,
+}
+
+#[derive(DeriveIden)]
+enum Libraries {
+    Table,
+    Lid,
+}
+
+#[derive(DeriveIden)]
+enum ScanTasks {
+    Table,
+    Id,
+    Mode,
+    ScopeJson,
+    Force,
+    TtlSecs,
+    Status,
+    Stage,
+    CurrentLid,
+    DiscoveredCount,
+    AddedCount,
+    UpdatedCount,
+    UnchangedCount,
+    RemovedCount,
+    ScrapedCount,
+    CancelRequested,
+    StartedAt,
+    FinishedAt,
+    LastError,
+}
+
+#[derive(DeriveIden)]
+enum ScanRuns {
+    Table,
+    Id,
+    TaskId,
+    Lid,
+    Status,
+    Stage,
+    DiscoveredCount,
+    AddedCount,
+    UpdatedCount,
+    UnchangedCount,
+    RemovedCount,
+    ScrapedCount,
+    StartedAt,
+    FinishedAt,
+    LastError,
+}
+
+#[derive(DeriveIden)]
+enum MetadataItemStates {
+    Table,
+    Rid,
+    Status,
+    LastScrapedAt,
+    LastAttemptAt,
+    InputSignature,
+    EnrichmentSignature,
+    LastError,
+    UpdatedAt,
+}
+
+#[derive(DeriveIden)]
+enum ScanFiles {
+    Table,
+    Id,
+    Lid,
+    UrlHash,
+    Size,
+    ModifiedAt,
+    Present,
+    LastSeenScanId,
+}

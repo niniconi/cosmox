@@ -18,6 +18,7 @@ mod m20260202_000015_create_resources_related_tags_table;
 mod m20260202_000016_create_roles_related_permissions_table;
 mod m20260202_000017_create_users_related_roles_table;
 mod m20260216_000001_insert_roles_and_permissions;
+mod m20261224_000001_add_scan_and_metadata_state;
 
 pub struct Migrator;
 
@@ -43,6 +44,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20260202_000016_create_roles_related_permissions_table::Migration),
             Box::new(m20260202_000017_create_users_related_roles_table::Migration),
             Box::new(m20260216_000001_insert_roles_and_permissions::Migration),
+            Box::new(m20261224_000001_add_scan_and_metadata_state::Migration),
         ]
     }
 }

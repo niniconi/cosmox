@@ -23,11 +23,13 @@ pub mod define {
     define_type! {Library, libraries}
     define_type! {LibrariesRelatedTags, libraries_related_tags}
     define_type! {MetadataIndexes, metadata_indexes}
+    define_type! {MetadataItemState, metadata_item_states}
     define_type! {PathMapping, path_mappings}
     define_type! {Permission, permissions}
     define_type! {Resource, resources}
     define_type! {Setting, settings}
     define_type! {Role, roles}
+    define_type! {ScanFile, scan_files}
     define_type! {Tag, tags}
     define_type! {Type, types}
     define_type! {UsersRelatedRoles, users_related_roles}
@@ -52,7 +54,7 @@ pub type RequestUser = Arc<RequestUserInner>;
 
 static DB_CONNECTION: OnceCell<Arc<DatabaseConnection>> = OnceCell::const_new();
 
-pub(crate) async fn get_db_connection() -> Arc<DatabaseConnection> {
+pub async fn get_db_connection() -> Arc<DatabaseConnection> {
     DB_CONNECTION
         .get_or_init(|| async {
             let config = Configuration::get_global_configuration();

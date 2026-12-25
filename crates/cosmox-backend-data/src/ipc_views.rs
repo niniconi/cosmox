@@ -60,6 +60,8 @@ rkyv_ipc_view! {
     pub last_update_datetime: i64,
     pub level: u64,
     pub cover: Option<u64>,
+    skip parent_rid,
+    skip node_key,
   }
 }
 
