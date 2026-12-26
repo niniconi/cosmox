@@ -3,7 +3,10 @@ use std::{
     fs,
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
-    sync::{Arc, LazyLock, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard},
+    sync::{
+        Arc, LazyLock, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use anyhow::{Result, anyhow};
@@ -12,11 +15,11 @@ use common::default_constants::ascii_letters_number_separators;
 use cosmox_api::event::cond::Cond;
 use cosmox_configuration::Configuration;
 use futures_util::StreamExt;
-use lru::LruCache;
 use serde::{Deserialize, Serialize};
 use tokio::{
     fs::File,
     io::{AsyncReadExt, AsyncWriteExt},
+    sync::{Mutex as AsyncMutex, OwnedMutexGuard},
 };
 use url::Url;
 use wasmtime::component::ResourceTable;
@@ -204,17 +207,27 @@ pub struct PluginManager {
     pub stat: PluginManagerState,
 }
 
-static SHARE: LazyLock<Mutex<LruCache<PluginWasmId, Store<ComponentRunStates>>>> =
-    LazyLock::new(|| {
-        log::info!(
-            "[Thread {:?}] Initializing LRU Cache for Stores. Thread ID: {:?}",
-            std::thread::current().id(),
-            std::thread::current().id()
-        );
-        // Sets the maximum capacity of the LRU cache. For example, each thread retains a maximum of 10 Store instances.
-        // If you need more Store instances to be active simultaneously on the same thread, you can adjust this number.
-        Mutex::new(LruCache::new(std::num::NonZeroUsize::new(10).unwrap()))
-    });
+/// A long-lived Store and its component instance.
+///
+/// The Store alone is not enough: component linear memory and globals belong to
+/// the instance, so both must be kept and reused together.
+struct WasmPluginInstance {
+    store: Store<ComponentRunStates>,
+    instance: bindings::PluginHostWorld,
+}
+
+/// One long-lived instance slot per wasm component.
+///
+/// The slot is kept in the map for as long as the component is loaded. A failed
+/// or trapped instance is cleared in place so the next call can rebuild it and
+/// replay its lifecycle. Removing the slot marks in-flight callers inactive.
+struct PluginInstanceSlot {
+    active: AtomicBool,
+    instance: Arc<AsyncMutex<Option<WasmPluginInstance>>>,
+}
+
+static PLUGIN_INSTANCES: LazyLock<Mutex<HashMap<PluginWasmId, Arc<PluginInstanceSlot>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 static PLUGIN_MANAGER: LazyLock<RwLock<PluginManager>> = LazyLock::new(|| {
     let mut config = wasmtime::Config::new();
@@ -280,10 +293,10 @@ fn install_rustls_provider() {
 ///     ▼
 ///   lifecycle_manager
 ///          │
-///          └──► for each wasm_component:
-///                  ├──► init_wasm_store (or pull from SHARE cache)
-///                  ├──► instantiate_async
-///                  └──► dispatch events ◄──── loop
+///          └──► for each loaded plugin:
+///                  ├──► create one long-lived Store + instance
+///                  ├──► run on_load / on_enable
+///                  └──► reuse that instance for events and commands
 /// ```
 ///
 /// Plugin state lifecycle:
@@ -296,11 +309,15 @@ fn install_rustls_provider() {
 // The global [`PLUGIN_MANAGER`] is protected by an `RwLock` to allow
 // concurrent readers. All access MUST follow these rules:
 //
-// 1. **Release before Wasm/plugin execution**: Any lock (read or write)
-//    MUST be released before entering Wasm execution context (e.g.,
-//    `call_on_event`, `instantiate_async`). Holding a lock across a
-//    Wasm call can cause deadlock when the plugin calls back into the host
-//    (e.g., `unregister_event_listener` through [`Self::unbind_event_from_wasm`]).
+// 1. **Release the global lock before Wasm/plugin execution**: The
+//    `PLUGIN_MANAGER` lock (read or write) MUST be released before entering
+//    Wasm execution context (e.g., `call_on_event`, `instantiate_async`).
+//    Holding it across a Wasm call can cause deadlock when the plugin calls
+//    back into the host (e.g., `unregister_event_listener` through
+//    [`Self::unbind_event_from_wasm`]). The per-instance async mutex in
+//    `PluginInstanceSlot` is intentionally held across guest calls to serialize
+//    access to one Store/instance; host callbacks must not re-enter the same
+//    instance while that lock is held.
 //
 // 2. **Async functions should not use `&self`/`&mut self`**: Holding a
 //    borrow across `.await` causes cross-await borrow issues (lifetime
@@ -421,86 +438,129 @@ impl PluginManager {
         Store::new(&engine, state)
     }
 
-    /// Runs the runtime event loop for each wasm component.
+    fn instance_slot(wasm_id: PluginWasmId) -> Arc<PluginInstanceSlot> {
+        PLUGIN_INSTANCES
+            .lock()
+            .unwrap()
+            .entry(wasm_id)
+            .or_insert_with(|| {
+                Arc::new(PluginInstanceSlot {
+                    active: AtomicBool::new(true),
+                    instance: Arc::new(AsyncMutex::new(None)),
+                })
+            })
+            .clone()
+    }
+
+    fn remove_instance_slot(wasm_id: PluginWasmId) {
+        if let Some(slot) = PLUGIN_INSTANCES.lock().unwrap().remove(&wasm_id) {
+            slot.active.store(false, Ordering::Release);
+        }
+    }
+
+    fn remove_plugin_instances(plugin: &Plugin) {
+        for wasm_component in Self::plugin_wasm_components(plugin) {
+            Self::remove_instance_slot(wasm_component.id);
+        }
+    }
+
+    /// Acquire the per-component instance slot and its async mutex.
     ///
-    /// # Lock discipline
-    /// The PM read lock is acquired only to read engine and wasm component list,
-    /// then released before any Wasm instantiation or execution.
+    /// The returned guard serializes all guest calls for this component. The
+    /// owned guard keeps the mutex alive even if the slot is removed while the
+    /// caller is waiting.
+    async fn lock_instance(
+        wasm_component: &WasmComponent,
+    ) -> Result<
+        (
+            Arc<PluginInstanceSlot>,
+            OwnedMutexGuard<Option<WasmPluginInstance>>,
+        ),
+        PluginError,
+    > {
+        let slot = Self::instance_slot(wasm_component.id);
+        let guard = slot.instance.clone().lock_owned().await;
+        if !slot.active.load(Ordering::Acquire) {
+            return Err(PluginError::WasmError(
+                wasm_component.name.to_string(),
+                "plugin instance is no longer active".to_string(),
+            ));
+        }
+        Ok((slot, guard))
+    }
+
+    async fn instantiate_instance(
+        wasm_component: &WasmComponent,
+    ) -> Result<WasmPluginInstance, PluginError> {
+        let engine = Self::get_wasm_engine();
+        let mut store = Self::init_wasm_store_fn(engine, wasm_component.clone());
+        let instance = bindings::PluginHostWorld::instantiate_async(
+            &mut store,
+            &wasm_component.component,
+            &wasm_component.linker,
+        )
+        .await
+        .map_err(|err| PluginError::WasmError(wasm_component.name.to_string(), err.to_string()))?;
+        Ok(WasmPluginInstance { store, instance })
+    }
+
+    /// Create a fresh Store/instance and replay `on_load`/`on_enable` when the
+    /// slot is empty. This is the recovery path after a trap or cancellation.
+    async fn ensure_instance_ready(
+        instance: &mut Option<WasmPluginInstance>,
+        wasm_component: &WasmComponent,
+    ) -> Result<(), PluginError> {
+        if instance.is_some() {
+            return Ok(());
+        }
+
+        let mut new_instance = Self::instantiate_instance(wasm_component).await?;
+        let config = Self::config_data_for_plugin_id(wasm_component.plugin_id);
+        if let Err(err) = plugin_wasm_lifecycle(
+            &mut new_instance.store,
+            &new_instance.instance,
+            PluginLifecycleHook::Load,
+            &config,
+        )
+        .await
+        {
+            return Err(PluginError::WasmError(wasm_component.name.to_string(), err));
+        }
+        if let Err(err) = plugin_wasm_lifecycle(
+            &mut new_instance.store,
+            &new_instance.instance,
+            PluginLifecycleHook::Enable,
+            &config,
+        )
+        .await
+        {
+            return Err(PluginError::WasmError(wasm_component.name.to_string(), err));
+        }
+
+        *instance = Some(new_instance);
+        Ok(())
+    }
+
+    /// Initialize the long-lived instance for every loaded plugin.
     ///
-    /// ```text
-    ///   get wasm_list from plugin_loader
-    ///         │
-    ///         │ for each wasm_component
-    ///         ▼
-    ///   SHARE cache ──► pop by wasm_id
-    ///         │
-    ///         ├── hit ────► use cached Store
-    ///         └── miss ───► init_wasm_store_fn
-    ///                              │
-    ///                              └──► create Store (WasiCtx + ResourceTable)
-    ///         │
-    ///         ▼
-    ///   instantiate_async ──────► create PluginHostWorld instance
-    ///         │
-    ///         ▼
-    ///   plugin_wasm_lifecycle ──────► dispatch events to wasm
-    ///         │
-    ///         ▼
-    ///   SHARE cache ──► put store back ◄──── loop
-    /// ```
+    /// The read lock is released before lifecycle hooks run. Each wasm
+    /// component keeps one Store and one component instance for its lifetime.
     async fn lifecycle_manager() {
-        let (engine, wasm_list) = {
+        let plugins = {
             let plugin_manager = PluginManager::get_plugin_manager();
-            let wasm_list = plugin_manager.plugin_loader.get_wasm_compoents();
-            let engine = plugin_manager.engine.clone();
-            (engine, wasm_list)
+            plugin_manager.plugin_loader.get_plugins()
         };
 
-        log::debug!("engine config = {:#?}", engine.config());
-
-        for wasm_component in wasm_list.iter() {
-            let wasm_id = wasm_component.id;
-            log::debug!(
-                "start lifetime manager for wasm ID:{wasm_id}, wasm_component:{wasm_component:#?}"
-            );
-
-            let mut store = {
-                let mut cache = SHARE.lock().unwrap();
-                cache.pop(&wasm_id).unwrap_or_else(|| {
-                    log::trace!("[Thread '{}' (ID: {:?})] Lazily initializing Store for ServiceKey {}. Cache size: {}",
-                        std::thread::current().name().unwrap_or("unnamed"),
-                        std::thread::current().id(),
-                        wasm_id,
-                        cache.len());
-                    PluginManager::init_wasm_store_fn(engine.clone(), wasm_component.clone())
-                })
-            };
-
-            let instance = bindings::PluginHostWorld::instantiate_async(
-                &mut store,
-                &wasm_component.component,
-                &wasm_component.linker,
-            )
-            .await
-            .unwrap();
-
-            let config = Self::config_data_for_plugin_id(wasm_component.plugin_id);
-            if let Err(err) =
-                plugin_wasm_lifecycle(&mut store, &instance, PluginLifecycleHook::Load, &config)
-                    .await
-            {
-                log::error!("Plugin {wasm_id} load lifecycle failed: {err}");
+        for plugin in plugins.iter() {
+            if let Err(err) = Self::call_plugin_lifecycle(plugin, PluginLifecycleHook::Load).await {
+                log::error!("Plugin {} load lifecycle failed: {err}", plugin.name());
+                Self::remove_plugin_instances(plugin);
+                continue;
             }
-            if let Err(err) =
-                plugin_wasm_lifecycle(&mut store, &instance, PluginLifecycleHook::Enable, &config)
-                    .await
+            if let Err(err) = Self::call_plugin_lifecycle(plugin, PluginLifecycleHook::Enable).await
             {
-                log::error!("Plugin {wasm_id} enable lifecycle failed: {err}");
-            }
-
-            {
-                let mut cache = SHARE.lock().unwrap();
-                cache.put(wasm_id, store);
+                log::error!("Plugin {} enable lifecycle failed: {err}", plugin.name());
+                Self::remove_plugin_instances(plugin);
             }
         }
     }
@@ -544,44 +604,75 @@ impl PluginManager {
         plugin: &Plugin,
         hook: PluginLifecycleHook,
     ) -> Result<(), PluginError> {
-        let engine = PluginManager::get_wasm_engine();
-        let wasm_components = match plugin.as_ref() {
-            PluginRaw::ExternalPlugin {
-                wasm_extensions: Some(extensions),
-                ..
-            } => extensions.values().cloned().collect::<Vec<_>>(),
-            _ => Vec::new(),
-        };
+        let config = Self::config_data_for_plugin(&plugin.name());
 
-        for wasm_component in wasm_components {
-            let wasm_id = wasm_component.id;
-            let mut store = {
-                let mut cache = SHARE.lock().unwrap();
-                cache.pop(&wasm_id).unwrap_or_else(|| {
-                    PluginManager::init_wasm_store_fn(engine.clone(), wasm_component.clone())
-                })
-            };
-
-            let instance = bindings::PluginHostWorld::instantiate_async(
-                &mut store,
-                &wasm_component.component,
-                &wasm_component.linker,
-            )
-            .await
-            .map_err(|err| {
-                PluginError::WasmError(wasm_component.name.to_string(), err.to_string())
-            })?;
-
-            let config = Self::config_data_for_plugin(&plugin.name());
-            let result = plugin_wasm_lifecycle(&mut store, &instance, hook, &config).await;
-
-            {
-                let mut cache = SHARE.lock().unwrap();
-                cache.put(wasm_id, store);
-            }
-
-            if let Err(err) = result {
-                return Err(PluginError::WasmError(wasm_component.name.to_string(), err));
+        for wasm_component in Self::plugin_wasm_components(plugin) {
+            let (_slot, mut guard) = Self::lock_instance(&wasm_component).await?;
+            match hook {
+                PluginLifecycleHook::Load => {
+                    if guard.is_some() {
+                        continue;
+                    }
+                    let mut instance = Self::instantiate_instance(&wasm_component).await?;
+                    if let Err(err) = plugin_wasm_lifecycle(
+                        &mut instance.store,
+                        &instance.instance,
+                        hook,
+                        &config,
+                    )
+                    .await
+                    {
+                        return Err(PluginError::WasmError(wasm_component.name.to_string(), err));
+                    }
+                    *guard = Some(instance);
+                }
+                PluginLifecycleHook::Enable => {
+                    let Some(instance) = guard.as_mut() else {
+                        return Err(PluginError::WasmError(
+                            wasm_component.name.to_string(),
+                            "plugin instance is not loaded".to_string(),
+                        ));
+                    };
+                    if let Err(err) = plugin_wasm_lifecycle(
+                        &mut instance.store,
+                        &instance.instance,
+                        hook,
+                        &config,
+                    )
+                    .await
+                    {
+                        *guard = None;
+                        return Err(PluginError::WasmError(wasm_component.name.to_string(), err));
+                    }
+                }
+                PluginLifecycleHook::Disable => {
+                    if let Some(instance) = guard.as_mut()
+                        && let Err(err) = plugin_wasm_lifecycle(
+                            &mut instance.store,
+                            &instance.instance,
+                            hook,
+                            &config,
+                        )
+                        .await
+                    {
+                        log::error!("Plugin {} disable lifecycle failed: {err}", plugin.name());
+                    }
+                }
+                PluginLifecycleHook::Unload => {
+                    if let Some(instance) = guard.as_mut()
+                        && let Err(err) = plugin_wasm_lifecycle(
+                            &mut instance.store,
+                            &instance.instance,
+                            hook,
+                            &config,
+                        )
+                        .await
+                    {
+                        log::error!("Plugin {} unload lifecycle failed: {err}", plugin.name());
+                    }
+                    *guard = None;
+                    Self::remove_instance_slot(wasm_component.id);
+                }
             }
         }
 
@@ -589,6 +680,14 @@ impl PluginManager {
     }
 
     async fn rollback_enable(plugin: &PluginName) {
+        if let Ok(plugin_handle) = Self::get_loaded_plugin(plugin) {
+            if let Err(err) =
+                Self::call_plugin_lifecycle(&plugin_handle, PluginLifecycleHook::Unload).await
+            {
+                log::error!("Failed to unload plugin {plugin} during rollback: {err}");
+            }
+            Self::remove_plugin_instances(&plugin_handle);
+        }
         {
             let mut plugin_manager = PluginManager::get_plugin_manager_mut();
             plugin_manager.plugin_loader.unload_plugin(plugin);
@@ -847,41 +946,32 @@ impl PluginManager {
             });
         }
 
-        let engine = Self::get_wasm_engine();
         let mut status = "ok".to_string();
         let mut messages = Vec::new();
         let mut metrics = Vec::new();
 
         for wasm_component in wasm_components {
-            let wasm_id = wasm_component.id;
-            let mut store = {
-                let mut cache = SHARE.lock().unwrap();
-                cache.pop(&wasm_id).unwrap_or_else(|| {
-                    PluginManager::init_wasm_store_fn(engine.clone(), wasm_component.clone())
-                })
+            let (_slot, mut guard) = Self::lock_instance(&wasm_component).await?;
+            Self::ensure_instance_ready(&mut guard, &wasm_component).await?;
+
+            let health = {
+                let WasmPluginInstance { store, instance } =
+                    guard.as_mut().expect("instance should be ready");
+                instance
+                    .cosmox_plugin_telemetry_reporter()
+                    .call_get_health_status(store)
+                    .await
             };
-            let instance = bindings::PluginHostWorld::instantiate_async(
-                &mut store,
-                &wasm_component.component,
-                &wasm_component.linker,
-            )
-            .await
-            .map_err(|err| {
-                PluginError::WasmError(wasm_component.name.to_string(), err.to_string())
-            })?;
-
-            let health = instance
-                .cosmox_plugin_telemetry_reporter()
-                .call_get_health_status(&mut store)
-                .await
-                .map_err(|err| {
-                    PluginError::WasmError(wasm_component.name.to_string(), err.to_string())
-                })?;
-
-            {
-                let mut cache = SHARE.lock().unwrap();
-                cache.put(wasm_id, store);
-            }
+            let health = match health {
+                Ok(health) => health,
+                Err(err) => {
+                    *guard = None;
+                    return Err(PluginError::WasmError(
+                        wasm_component.name.to_string(),
+                        err.to_string(),
+                    ));
+                }
+            };
 
             let component_status = match health.status {
                 bindings_cosmox_types::PluginStatus::Ok => "ok",
@@ -925,40 +1015,31 @@ impl PluginManager {
             ));
         }
 
-        let engine = Self::get_wasm_engine();
         for wasm_component in wasm_components {
-            let wasm_id = wasm_component.id;
-            let mut store = {
-                let mut cache = SHARE.lock().unwrap();
-                cache.pop(&wasm_id).unwrap_or_else(|| {
-                    PluginManager::init_wasm_store_fn(engine.clone(), wasm_component.clone())
-                })
+            let (_slot, mut guard) = Self::lock_instance(&wasm_component).await?;
+            Self::ensure_instance_ready(&mut guard, &wasm_component).await?;
+
+            let result = {
+                let WasmPluginInstance { store, instance } =
+                    guard.as_mut().expect("instance should be ready");
+                instance
+                    .cosmox_plugin_command_handler()
+                    .call_execute_command(store, &command_name, &args)
+                    .await
             };
-            let instance = bindings::PluginHostWorld::instantiate_async(
-                &mut store,
-                &wasm_component.component,
-                &wasm_component.linker,
-            )
-            .await
-            .map_err(|err| {
-                PluginError::WasmError(wasm_component.name.to_string(), err.to_string())
-            })?;
 
-            let result = instance
-                .cosmox_plugin_command_handler()
-                .call_execute_command(&mut store, &command_name, &args)
-                .await
-                .map_err(|err| {
-                    PluginError::WasmError(wasm_component.name.to_string(), err.to_string())
-                })?;
-
-            {
-                let mut cache = SHARE.lock().unwrap();
-                cache.put(wasm_id, store);
-            }
-
-            if let bindings_cosmox_types::PluginResult::Err(err) = result {
-                return Err(PluginError::WasmError(wasm_component.name.to_string(), err));
+            match result {
+                Ok(bindings_cosmox_types::PluginResult::Ok) => {}
+                Ok(bindings_cosmox_types::PluginResult::Err(err)) => {
+                    return Err(PluginError::WasmError(wasm_component.name.to_string(), err));
+                }
+                Err(err) => {
+                    *guard = None;
+                    return Err(PluginError::WasmError(
+                        wasm_component.name.to_string(),
+                        err.to_string(),
+                    ));
+                }
             }
         }
         Ok(())
@@ -1029,40 +1110,31 @@ impl PluginManager {
         plugin: &Plugin,
         config: &bindings_cosmox_types::ConfigData,
     ) -> Result<(), PluginError> {
-        let engine = Self::get_wasm_engine();
         for wasm_component in Self::plugin_wasm_components(plugin) {
-            let wasm_id = wasm_component.id;
-            let mut store = {
-                let mut cache = SHARE.lock().unwrap();
-                cache.pop(&wasm_id).unwrap_or_else(|| {
-                    PluginManager::init_wasm_store_fn(engine.clone(), wasm_component.clone())
-                })
+            let (_slot, mut guard) = Self::lock_instance(&wasm_component).await?;
+            Self::ensure_instance_ready(&mut guard, &wasm_component).await?;
+
+            let result = {
+                let WasmPluginInstance { store, instance } =
+                    guard.as_mut().expect("instance should be ready");
+                instance
+                    .cosmox_plugin_configuration_manager()
+                    .call_apply_new_config(store, config)
+                    .await
             };
-            let instance = bindings::PluginHostWorld::instantiate_async(
-                &mut store,
-                &wasm_component.component,
-                &wasm_component.linker,
-            )
-            .await
-            .map_err(|err| {
-                PluginError::WasmError(wasm_component.name.to_string(), err.to_string())
-            })?;
 
-            let result = instance
-                .cosmox_plugin_configuration_manager()
-                .call_apply_new_config(&mut store, config)
-                .await
-                .map_err(|err| {
-                    PluginError::WasmError(wasm_component.name.to_string(), err.to_string())
-                })?;
-
-            {
-                let mut cache = SHARE.lock().unwrap();
-                cache.put(wasm_id, store);
-            }
-
-            if let bindings_cosmox_types::PluginResult::Err(err) = result {
-                return Err(PluginError::WasmError(wasm_component.name.to_string(), err));
+            match result {
+                Ok(bindings_cosmox_types::PluginResult::Ok) => {}
+                Ok(bindings_cosmox_types::PluginResult::Err(err)) => {
+                    return Err(PluginError::WasmError(wasm_component.name.to_string(), err));
+                }
+                Err(err) => {
+                    *guard = None;
+                    return Err(PluginError::WasmError(
+                        wasm_component.name.to_string(),
+                        err.to_string(),
+                    ));
+                }
             }
         }
         Ok(())
@@ -1403,8 +1475,8 @@ impl PluginManager {
     /// Notify all wasm components registered for a given event.
     ///
     /// Encodes the event payload, resolves the registered components,
-    /// initializes stores, and dispatches the event to each component
-    /// sequentially.
+    /// initializes their long-lived instances, and dispatches the event to each
+    /// component sequentially.
     ///
     /// # Arguments
     /// * `event` - The event to dispatch.
@@ -1424,8 +1496,8 @@ impl PluginManager {
     }
 
     /// Dispatch an event to all matching plugins. When `cancel` becomes `true`,
-    /// in-flight async guest calls are dropped, their stores are discarded (not
-    /// returned to the shared store cache), and dispatch stops immediately.
+    /// in-flight async guest calls are dropped, their instances are discarded,
+    /// and dispatch stops immediately.
     pub async fn notify_all_with_cancel<F>(
         event: Arc<cosmox_api::event::Event>,
         event_context_provider: F,
@@ -1440,10 +1512,8 @@ impl PluginManager {
         let dispatch_cond = Cond::from(event.as_ref().clone());
         let event_key = event.into_key();
 
-        // Acquire lock briefly: get engine + matching registrations
-        let (matching_registrations, engine) = {
+        let matching_registrations = {
             let plugin_manager = PluginManager::get_plugin_manager();
-            let engine = plugin_manager.engine.clone();
             let registrations = match plugin_manager
                 .plugin_loader
                 .event_map_to_wasm_components
@@ -1453,12 +1523,11 @@ impl PluginManager {
                 None => return Ok(NotifyReport::default()),
             };
 
-            let matching: Vec<CondRegistration> = registrations
+            registrations
                 .iter()
                 .filter(|reg| reg.cond.matches(&dispatch_cond))
                 .cloned()
-                .collect();
-            (matching, engine)
+                .collect::<Vec<CondRegistration>>()
         };
 
         if matching_registrations.is_empty() {
@@ -1483,48 +1552,41 @@ impl PluginManager {
             }
             let wasm_id = registration.wasm_id;
             let payload = payload.clone();
-            let engine = engine.clone();
 
-            let current_wasm_compoent = {
+            let current_wasm_component = {
                 let plugin_manager = PluginManager::get_plugin_manager();
                 plugin_manager.plugin_loader.get_wasm_compoent(wasm_id)
             };
 
-            let Some(current_wasm_compoent) = current_wasm_compoent else {
+            let Some(current_wasm_component) = current_wasm_component else {
                 log::error!("Wasm component {wasm_id} not found for event dispatch");
                 errors.push(format!("wasm component {wasm_id} not found"));
                 continue;
             };
 
-            let task_service_key = current_wasm_compoent.id;
-            let mut store = {
-                let mut wasm_store_caches = SHARE.lock().unwrap();
-                wasm_store_caches.pop(&task_service_key).unwrap_or_else(|| {
-                    PluginManager::init_wasm_store_fn(engine.clone(), current_wasm_compoent.clone())
-                })
-            };
-
-            let instance = match bindings::PluginHostWorld::instantiate_async(
-                &mut store,
-                &current_wasm_compoent.component,
-                &current_wasm_compoent.linker,
-            )
-            .await
-            {
-                Ok(instance) => instance,
+            let task_service_key = current_wasm_component.id;
+            let (_slot, mut guard) = match Self::lock_instance(&current_wasm_component).await {
+                Ok(value) => value,
                 Err(err) => {
-                    let msg = format!("instantiate component {task_service_key} failed: {err}");
+                    let msg = format!("lock plugin instance {task_service_key} failed: {err}");
                     log::error!("{msg}");
                     errors.push(msg);
-                    // Drop the Store instead of caching a failed/possibly leaked table.
-                    drop(store);
                     continue;
                 }
             };
-            log::debug!("call on_event wasm = {current_wasm_compoent:?}");
+            if let Err(err) = Self::ensure_instance_ready(&mut guard, &current_wasm_component).await
+            {
+                let msg = format!("initialize plugin instance {task_service_key} failed: {err}");
+                log::error!("{msg}");
+                errors.push(msg);
+                continue;
+            }
+            log::debug!("call on_event wasm = {current_wasm_component:?}");
 
-            let event_context = event_context_provider(&mut store);
             let result = {
+                let WasmPluginInstance { store, instance } =
+                    guard.as_mut().expect("instance should be ready");
+                let event_context = event_context_provider(store);
                 let call_fut = async {
                     store
                         .run_concurrent(async |accessor| {
@@ -1554,8 +1616,8 @@ impl PluginManager {
                 }
             };
             let Some(result) = result else {
-                // Drop the Store: partial guest mutations must never be reused.
-                drop(store);
+                // A cancelled guest call may leave partial state behind.
+                *guard = None;
                 return Ok(NotifyReport {
                     succeeded: succeeded_count,
                     errors,
@@ -1563,31 +1625,24 @@ impl PluginManager {
                 });
             };
 
-            let failed = match result {
+            match result {
                 Ok(bindings_cosmox_types::PluginResult::Ok) => {
                     log::debug!(
                         "[Host] Wasm task '{current_task_name}' service {task_service_key} completed"
                     );
                     succeeded_count += 1;
-                    false
                 }
                 Ok(bindings_cosmox_types::PluginResult::Err(err)) => {
                     let msg = format!("plugin wasm {task_service_key} returned error: {err}");
                     log::error!("{msg}");
                     errors.push(msg);
-                    true
                 }
                 Err(err) => {
                     let msg = format!("plugin wasm {task_service_key} trapped: {err}");
                     log::error!("{msg}");
                     errors.push(msg);
-                    true
+                    *guard = None;
                 }
-            };
-
-            if !failed {
-                let mut wasm_store_caches = SHARE.lock().unwrap();
-                wasm_store_caches.put(task_service_key, store);
             }
         }
         Ok(NotifyReport {
@@ -1620,12 +1675,17 @@ impl PluginManager {
             .get_wasm_compoent(wasm_id)
             .is_some()
         {
-            plugin_manager
+            let registrations = plugin_manager
                 .plugin_loader
                 .event_map_to_wasm_components
                 .entry(event)
-                .or_default()
-                .push(CondRegistration { wasm_id, cond });
+                .or_default();
+            if !registrations
+                .iter()
+                .any(|reg| reg.wasm_id == wasm_id && reg.cond == cond)
+            {
+                registrations.push(CondRegistration { wasm_id, cond });
+            }
             Ok(())
         } else {
             Err(anyhow!("Not found wasm component by id {wasm_id}"))
@@ -1749,6 +1809,39 @@ mod tests {
     #[test]
     fn plugin_manager_entity() {
         println!("{:#?}", PluginManager::get_plugin_manager());
+    }
+
+    #[tokio::test]
+    async fn instance_slot_is_reused_per_wasm_component() {
+        let engine = PluginManager::get_wasm_engine();
+        let mut loader = PluginLoader::new(engine);
+        let component = loader
+            .load_wasm(
+                PluginId::new(0),
+                "tests/cosmox_plugin_example/wasm/cosmox_plugin_example.wasm",
+            )
+            .unwrap();
+
+        let (first_slot, mut first_guard) = PluginManager::lock_instance(&component).await.unwrap();
+        assert!(first_guard.is_none());
+        *first_guard = Some(
+            PluginManager::instantiate_instance(&component)
+                .await
+                .unwrap(),
+        );
+        let first_instance = first_guard.as_ref().unwrap() as *const WasmPluginInstance;
+        drop(first_guard);
+
+        let (second_slot, second_guard) = PluginManager::lock_instance(&component).await.unwrap();
+        assert!(Arc::ptr_eq(&first_slot, &second_slot));
+        assert_eq!(
+            first_instance,
+            second_guard.as_ref().unwrap() as *const WasmPluginInstance
+        );
+        drop(second_guard);
+
+        PluginManager::remove_instance_slot(component.id);
+        assert!(!first_slot.active.load(Ordering::Acquire));
     }
 
     #[test]
