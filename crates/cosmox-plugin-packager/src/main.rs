@@ -49,13 +49,13 @@ fn main() -> Result<()> {
             output,
             release,
         } => {
-            let target = if release {
+            let profile = if release {
                 PackFromProfile::Release
             } else {
                 PackFromProfile::Debug
             };
             info!("Packaging plugin from {:?} to {:?}", input, output);
-            pack(&input, &output, target)?;
+            pack(&input, &output, profile)?;
         }
         Command::Unpack { input, output } => {
             info!("Unpacking archive {:?} to {:?}", input, output);
