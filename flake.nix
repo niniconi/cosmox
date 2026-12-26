@@ -1,12 +1,19 @@
 {
   description = "cosmox media server";
 
-  inputs.nixpkgs.url = "https://channels.nixos.org/nixos-26.05/nixexprs.tar.zst";
+  inputs = {
+    nixpkgs.url = "https://channels.nixos.org/nixos-26.05/nixexprs.tar.zst";
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
 
   outputs =
     {
       self,
       nixpkgs,
+      rust-overlay,
     }:
     let
       cargoToml = builtins.fromTOML (builtins.readFile ./Cargo.toml);
@@ -22,6 +29,7 @@
             inherit system;
             pkgs = import nixpkgs {
               inherit system;
+              overlays = [ (import rust-overlay) ];
               config.allowUnfree = false;
             };
           }
@@ -31,7 +39,14 @@
       # Other workspace members are left to the devShell.
       mkCosmoxServer =
         pkgs:
-        pkgs.rustPlatform.buildRustPackage {
+        let
+          rustToolchain = pkgs.rust-bin.stable."1.100.1".default;
+          rustPlatform = pkgs.makeRustPlatform {
+            rustc = rustToolchain;
+            cargo = rustToolchain;
+          };
+        in
+        rustPlatform.buildRustPackage {
           pname = "cosmox";
           inherit version;
 
@@ -378,10 +393,7 @@
 
             # Toolchain and libraries for building the full workspace.
             packages = with pkgs; [
-              rustc
-              cargo
-              rustfmt
-              clippy
+              (rust-bin.stable."1.100.1".default)
               ffmpeg
               lua5_4
               python3
