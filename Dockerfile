@@ -27,7 +27,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libswresample-dev \
     libavdevice-dev \
     libavfilter-dev \
-    libpostproc-dev \
     libssl-dev \
     liblua5.4-dev \
     && rm -rf /var/lib/apt/lists/*
