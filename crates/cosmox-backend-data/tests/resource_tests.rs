@@ -6,7 +6,7 @@ use common::TestContext;
 use common::helpers;
 
 use cosmox_backend_data::services::resource_service::{
-    self, ResourceAddRequest, ResourceError, ResourceQueryRequest,
+    self, ModifyResourceRequest, ResourceAddRequest, ResourceError, ResourceQueryRequest,
 };
 
 #[tokio::test]
@@ -244,4 +244,41 @@ pub async fn delete_resource_ok() {
         .await
         .unwrap_err();
     assert!(matches!(err, ResourceError::NotFound(_)));
+}
+
+#[tokio::test]
+pub async fn modify_resource_updates_name_and_description() {
+    let ctx = TestContext::new().await;
+    let uid = helpers::create_user(&ctx.db, "mod_user").await;
+    let lid = helpers::create_library(&ctx.db, "Mod Lib", uid, "res_type", "cosmox_res_test").await;
+
+    let rid = resource_service::add_resource_db(
+        &ctx.db,
+        ResourceAddRequest {
+            name: "before.mp4".into(),
+            lid,
+            description: Some("before".into()),
+            level: 0,
+        },
+    )
+    .await
+    .expect("add_resource failed");
+
+    resource_service::modify_resource_db(
+        &ctx.db,
+        rid,
+        ModifyResourceRequest {
+            name: Some("after.mp4".into()),
+            description: Some("after".into()),
+        },
+    )
+    .await
+    .expect("modify_resource failed");
+
+    let resource = resource_service::get_resource_db(&ctx.db, rid)
+        .await
+        .expect("get_resource failed");
+    assert_eq!(resource.name, Some("after.mp4".into()));
+    assert_eq!(resource.description, Some("after".into()));
+    assert_eq!(resource.level, 0);
 }

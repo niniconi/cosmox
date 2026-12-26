@@ -5,8 +5,8 @@ use cosmox_backend_api::{
     api::{
         self,
         resource::{
-            ResourceAddRequest, ResourceAddTagRequest, ResourceDeleteRequest, ResourceError,
-            ResourceQueryRequest,
+            ModifyResourceRequest, ResourceAddRequest, ResourceAddTagRequest,
+            ResourceDeleteRequest, ResourceError, ResourceQueryRequest,
         },
     },
     message,
@@ -56,6 +56,15 @@ pub async fn query(
     params: web::Query<ResourceQueryRequest>,
 ) -> impl Responder {
     into_message!(api::resource::query(&mut ctx.into_inner(), params.into_inner()).await)
+}
+
+#[post("/{rid}/modify")]
+pub async fn modify(
+    ctx: web::ReqData<Context<'_>>,
+    rid: web::Path<u64>,
+    payload: web::Json<ModifyResourceRequest>,
+) -> impl Responder {
+    into_message!(api::resource::modify(&mut ctx.into_inner(), *rid, payload.into_inner()).await)
 }
 
 #[get("/{rid}/metadata")]

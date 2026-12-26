@@ -128,6 +128,7 @@ fn check_permissions(
         | Endpoint::GetTagCatalog => perm_iter.any(|x| x.name == "Tag.View"),
 
         Endpoint::AddResource => perm_iter.any(|x| x.name == "Resource.Create"),
+        Endpoint::ModifyResource { .. } => perm_iter.any(|x| x.name == "Resource.Modify"),
         Endpoint::DeleteResource { .. } => perm_iter.any(|x| x.name == "Resource.Delete"),
         Endpoint::AddTagForResource { .. } => perm_iter.any(|x| x.name == "Tag.Assign"),
         Endpoint::GetResource { .. } | Endpoint::QueryResource => {

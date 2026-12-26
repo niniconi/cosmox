@@ -87,6 +87,12 @@ impl From<resources::Model> for ResourceResponse {
     }
 }
 
+#[derive(Debug, Deserialize)]
+pub struct ModifyResourceRequest {
+    pub name: Option<String>,
+    pub description: Option<String>,
+}
+
 #[derive(Serialize, Deserialize, rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
 #[rkyv(bytecheck())]
 pub struct ResourceDeleteRequest {
@@ -133,6 +139,50 @@ pub async fn get_resource_db(
         Some(resource) => Ok(resource),
         None => Err(ResourceError::NotFound(rid)),
     }
+}
+
+pub async fn modify_resource(
+    rid: u64,
+    payload: ModifyResourceRequest,
+) -> Result<(), ResourceError> {
+    let db = get_db_connection().await;
+    modify_resource_db(&db, rid, payload).await
+}
+
+pub async fn modify_resource_db(
+    db: &DatabaseConnection,
+    rid: u64,
+    payload: ModifyResourceRequest,
+) -> Result<(), ResourceError> {
+    let resource = resources::Entity::find_by_id(rid)
+        .one(db)
+        .await
+        .inspect_err(|err| log::error!("{err}"))
+        .map_err(|err| {
+            ResourceError::InternalError(format!(
+                "Database error: get resource {rid} failed: {err}"
+            ))
+        })?
+        .ok_or(ResourceError::NotFound(rid))?;
+
+    let mut active: resources::ActiveModel = resource.into();
+    if let Some(name) = payload.name {
+        active.name = Set(Some(name));
+    }
+    if let Some(description) = payload.description {
+        active.description = Set(truncate_description(
+            Some(description),
+            DESCRIPTION_MAX_CHARS,
+        ));
+    }
+    active.last_update_datetime = Set(Utc::now().naive_utc());
+
+    active.update(db).await.map_err(|err| {
+        ResourceError::InternalError(format!(
+            "Database error: modify resource {rid} failed: {err}"
+        ))
+    })?;
+    Ok(())
 }
 
 pub async fn add_resource(payload: ResourceAddRequest) -> Result<u64, ResourceError> {

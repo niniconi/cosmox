@@ -97,6 +97,7 @@ pub fn server(
                     .service(
                         web::scope("/resource")
                             .service(resource_controller::add)
+                            .service(resource_controller::modify)
                             .service(resource_controller::delete)
                             .service(resource_controller::get_metadata)
                             .service(resource_controller::query)

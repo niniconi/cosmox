@@ -9,8 +9,8 @@ use crate::{
 };
 
 pub use cosmox_backend_data::services::resource_service::{
-    ResourceAddRequest, ResourceAddTagRequest, ResourceDeleteRequest, ResourceError,
-    ResourceQueryRequest,
+    ModifyResourceRequest, ResourceAddRequest, ResourceAddTagRequest, ResourceDeleteRequest,
+    ResourceError, ResourceQueryRequest,
 };
 
 pub async fn get(
@@ -32,6 +32,15 @@ pub async fn add(
 ) -> Result<Message<u64>, ApiError<ResourceError>> {
     ctx.access_ctx.endpoint = api::Endpoint::AddResource;
     Message::from_service(ctx, resource_service::add_resource(payload)).await
+}
+
+pub async fn modify(
+    ctx: &mut Context<'_>,
+    rid: u64,
+    payload: ModifyResourceRequest,
+) -> Result<Message<()>, ApiError<ResourceError>> {
+    ctx.access_ctx.endpoint = api::Endpoint::ModifyResource { rid };
+    Message::from_service(ctx, resource_service::modify_resource(rid, payload)).await
 }
 
 pub async fn delete(

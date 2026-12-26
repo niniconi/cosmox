@@ -142,6 +142,9 @@ pub enum Endpoint {
         rid: u64,
     },
     AddResource,
+    ModifyResource {
+        rid: u64,
+    },
     DeleteResource {
         rid: u64,
     },

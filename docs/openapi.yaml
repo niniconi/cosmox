@@ -794,6 +794,38 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
+  /api/resource/{rid}/modify:
+    post:
+      tags: [Resource]
+      summary: Modify a resource
+      operationId: resourceModify
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: rid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResourceModifyRequest"
+      responses:
+        "200":
+          description: Resource modified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Empty"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/resource/{rid}:
     get:
       tags: [Resource]
@@ -2804,6 +2836,16 @@ components:
         level:
           type: integer
           format: int64
+
+    ResourceModifyRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
 
     TagGroup:
       type: object

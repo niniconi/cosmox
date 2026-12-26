@@ -531,10 +531,8 @@ impl Api for HttpApi {
 
     fn resource_modify(&self, rid: u64, payload: ResourceModifyRequest) -> ApiFuture<'_, ()> {
         Box::pin(async move {
-            let _: String = self
-                .post(&format!("/resource/{rid}/modify"), &payload)
-                .await?;
-            Ok(())
+            self.post(&format!("/resource/{rid}/modify"), &payload)
+                .await
         })
     }
 
