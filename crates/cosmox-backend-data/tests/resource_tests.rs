@@ -8,6 +8,7 @@ use common::helpers;
 use cosmox_backend_data::services::resource_service::{
     self, ModifyResourceRequest, ResourceAddRequest, ResourceError, ResourceQueryRequest,
 };
+use cosmox_backend_data::services::tag_service;
 
 #[tokio::test]
 pub async fn add_and_get_resource() {
@@ -281,4 +282,38 @@ pub async fn modify_resource_updates_name_and_description() {
     assert_eq!(resource.name, Some("after.mp4".into()));
     assert_eq!(resource.description, Some("after".into()));
     assert_eq!(resource.level, 0);
+}
+
+#[tokio::test]
+pub async fn add_tags_returns_inserted_relations() {
+    let ctx = TestContext::new().await;
+    let uid = helpers::create_user(&ctx.db, "tag_rel_user").await;
+    let lid =
+        helpers::create_library(&ctx.db, "Tag Rel Lib", uid, "res_type", "cosmox_res_test").await;
+
+    let rid = resource_service::add_resource_db(
+        &ctx.db,
+        ResourceAddRequest {
+            name: "tagged.mp4".into(),
+            lid,
+            description: None,
+            level: 0,
+        },
+    )
+    .await
+    .expect("add_resource failed");
+
+    let tgid = tag_service::add_tag_group_db(&ctx.db, "group".into())
+        .await
+        .expect("add_tag_group failed");
+    let tid = tag_service::add_tag_db(&ctx.db, "tag".into(), tgid)
+        .await
+        .expect("add_tag failed");
+
+    let rows = resource_service::add_tags_for_resource_db(&ctx.db, rid, vec![tid])
+        .await
+        .expect("add_tags_for_resource failed");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].rid, rid);
+    assert_eq!(rows[0].tid, tid);
 }

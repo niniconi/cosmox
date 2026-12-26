@@ -303,8 +303,19 @@ pub async fn add_tags_for_resource_db(
                         ResourceError::InternalError(format!(
                             "Database error: insert tags for resource {rid} failed: {err}"
                         ))
+                    })?;
+
+                resources_related_tags::Entity::find()
+                    .filter(resources_related_tags::Column::Rid.eq(rid))
+                    .filter(resources_related_tags::Column::Tid.is_in(tags))
+                    .all(txn)
+                    .await
+                    .inspect_err(|err| log::error!("{err}"))
+                    .map_err(|err| {
+                        ResourceError::InternalError(format!(
+                            "Database error: query tags for resource {rid} failed: {err}"
+                        ))
                     })
-                    .map(|_| vec![]) // TODO solve return models
             })
         })
         .await;
