@@ -2014,6 +2014,11 @@ components:
         last_update_datetime:
           type: string
           format: date-time
+        level:
+          type: integer
+        cover:
+          type: integer
+          nullable: true
 
     ResourcesRelatedTags:
       type: object

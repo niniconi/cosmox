@@ -1,6 +1,6 @@
 use cosmox_backend_data::{
-    define::{Resource, ResourcesRelatedTags},
-    services::resource_service::{self},
+    define::ResourcesRelatedTags,
+    services::resource_service::{self, ResourceResponse},
 };
 
 use crate::{
@@ -16,9 +16,14 @@ pub use cosmox_backend_data::services::resource_service::{
 pub async fn get(
     ctx: &mut Context<'_>,
     rid: u64,
-) -> Result<Message<Resource>, ApiError<ResourceError>> {
+) -> Result<Message<ResourceResponse>, ApiError<ResourceError>> {
     ctx.access_ctx.endpoint = api::Endpoint::GetResource { rid };
-    Message::from_service(ctx, resource_service::get_resource(rid)).await
+    Message::from_service(ctx, async move {
+        resource_service::get_resource(rid)
+            .await
+            .map(ResourceResponse::from)
+    })
+    .await
 }
 
 pub async fn add(
@@ -40,9 +45,19 @@ pub async fn delete(
 pub async fn query(
     ctx: &mut Context<'_>,
     payload: ResourceQueryRequest,
-) -> Result<Message<Vec<Resource>>, ApiError<ResourceError>> {
+) -> Result<Message<Vec<ResourceResponse>>, ApiError<ResourceError>> {
     ctx.access_ctx.endpoint = api::Endpoint::QueryResource;
-    Message::<Vec<Resource>>::from_service(ctx, resource_service::query_resources(payload)).await
+    Message::<Vec<ResourceResponse>>::from_service(ctx, async move {
+        resource_service::query_resources(payload)
+            .await
+            .map(|(resources, pagination)| {
+                (
+                    resources.into_iter().map(ResourceResponse::from).collect(),
+                    pagination,
+                )
+            })
+    })
+    .await
 }
 
 pub async fn get_metadata(ctx: &mut Context<'_>, rid: u64) -> Result<(), ResourceError> {

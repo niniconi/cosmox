@@ -7,7 +7,7 @@
 
 use cosmox_macros::rkyv_ipc_view;
 
-use crate::services::user_service::UserResponse;
+use crate::services::{resource_service::ResourceResponse, user_service::UserResponse};
 
 rkyv_ipc_view! {
   pub struct LibraryView for crate::define::Library {
@@ -65,6 +65,21 @@ rkyv_ipc_view! {
     skip parent_rid,
     skip node_key,
   }
+}
+
+impl From<ResourceResponse> for ResourceView {
+    fn from(value: ResourceResponse) -> Self {
+        Self {
+            rid: value.rid,
+            name: value.name,
+            description: value.description,
+            lid: value.lid,
+            create_datetime: value.create_datetime.and_utc().timestamp(),
+            last_update_datetime: value.last_update_datetime.and_utc().timestamp(),
+            level: value.level,
+            cover: value.cover,
+        }
+    }
 }
 
 rkyv_ipc_view! {

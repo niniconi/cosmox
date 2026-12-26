@@ -1,6 +1,6 @@
 use std::{str::FromStr, sync::Arc};
 
-use chrono::Utc;
+use chrono::{NaiveDateTime, Utc};
 use common::message::Pagination;
 use cosmox_api::metadata::Metadata;
 use cosmox_macros::page_helper;
@@ -57,6 +57,34 @@ pub struct ResourceAddRequest {
     pub lid: u64,
     pub description: Option<String>,
     pub level: u64,
+}
+
+/// HTTP response view of a resource, excluding scan-tree internals.
+#[derive(Debug, Clone, Serialize)]
+pub struct ResourceResponse {
+    pub rid: u64,
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub lid: Option<u64>,
+    pub create_datetime: NaiveDateTime,
+    pub last_update_datetime: NaiveDateTime,
+    pub level: u64,
+    pub cover: Option<u64>,
+}
+
+impl From<resources::Model> for ResourceResponse {
+    fn from(resource: resources::Model) -> Self {
+        Self {
+            rid: resource.rid,
+            name: resource.name,
+            description: resource.description,
+            lid: resource.lid,
+            create_datetime: resource.create_datetime,
+            last_update_datetime: resource.last_update_datetime,
+            level: resource.level,
+            cover: resource.cover,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
@@ -304,5 +332,34 @@ pub async fn query_resources_db(
                 "Query resources failed: {err}"
             )))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resource_json_hides_internal_tree_fields() {
+        let now = Utc::now().naive_utc();
+        let resource = resources::Model {
+            rid: 1,
+            name: Some("item".to_string()),
+            description: None,
+            lid: Some(2),
+            create_datetime: now,
+            last_update_datetime: now,
+            level: 3,
+            cover: Some(4),
+            parent_rid: Some(5),
+            node_key: Some("node-key".to_string()),
+        };
+
+        let value = serde_json::to_value(ResourceResponse::from(resource)).unwrap();
+        assert_eq!(value["level"], 3);
+        assert_eq!(value["cover"], 4);
+        assert!(value.get("parent_rid").is_none());
+        assert!(value.get("node_key").is_none());
+        assert!(value.get("metadata_index").is_none());
     }
 }

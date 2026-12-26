@@ -271,7 +271,7 @@ pub struct Resource {
     pub lid: Option<u64>,
     pub create_datetime: NaiveDateTime,
     pub last_update_datetime: NaiveDateTime,
-    pub metadata_index: Option<u64>,
+    pub level: u64,
     pub cover: Option<u64>,
 }
 
