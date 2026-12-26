@@ -17,6 +17,7 @@ actix_web_error! {
         Validation() => {code: 400},
         ConfigurationError() => {code: 500},
         ShutdownInitiated => {code: 202}, // Specific for async operations that might not immediately fail
+        NotImplemented() => {code: 501},
         InternalError() => {code: 500},
     }
 }

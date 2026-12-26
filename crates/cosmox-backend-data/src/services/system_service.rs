@@ -51,6 +51,9 @@ pub enum SystemError {
     #[error("System shutdown initiated.")]
     ShutdownInitiated, // Specific for async operations that might not immediately fail
 
+    #[error("Not implemented: {0}")]
+    NotImplemented(&'static str),
+
     /// Indicates an unexpected server-side issue.
     #[error("Internal server error: {0}")]
     InternalError(String),
@@ -73,7 +76,7 @@ pub async fn info() -> Result<SystemInfo, SystemError> {
 
 /// Restart server
 pub async fn restart() -> Result<(), SystemError> {
-    unimplemented!("Not implemented restart api")
+    Err(SystemError::NotImplemented("restart"))
 }
 
 pub async fn shutdown() -> ! {
@@ -611,5 +614,13 @@ mod tests {
         let (total, logs) = filter_and_truncate(records, None, None, usize::MAX);
         assert_eq!(total, 2);
         assert_eq!(logs.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn restart_returns_not_implemented() {
+        assert!(matches!(
+            restart().await,
+            Err(SystemError::NotImplemented("restart"))
+        ));
     }
 }

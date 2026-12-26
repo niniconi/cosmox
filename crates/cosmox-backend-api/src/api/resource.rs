@@ -69,9 +69,14 @@ pub async fn query(
     .await
 }
 
-pub async fn get_metadata(ctx: &mut Context<'_>, rid: u64) -> Result<(), ResourceError> {
+pub async fn get_metadata(
+    ctx: &mut Context<'_>,
+    rid: u64,
+) -> Result<Message<()>, ApiError<ResourceError>> {
     ctx.access_ctx.endpoint = api::Endpoint::GetMetadataOfResource { rid };
-    unimplemented!("Not implemented {{id}}/metadata api")
+    Err(ApiError::Logic(ResourceError::NotImplemented(
+        "resource metadata",
+    )))
 }
 
 pub async fn add_tag(
@@ -85,4 +90,19 @@ pub async fn add_tag(
         resource_service::add_tags_for_resource(rid, payload.tags.clone()),
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn get_metadata_returns_not_implemented() {
+        let mut ctx = Context::builder().build();
+        let result = get_metadata(&mut ctx, 1).await;
+        assert!(matches!(
+            result,
+            Err(ApiError::Logic(ResourceError::NotImplemented(_)))
+        ));
+    }
 }

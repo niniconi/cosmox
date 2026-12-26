@@ -1,4 +1,4 @@
-use actix_web::{HttpResponse, Responder, get, post, web};
+use actix_web::{Responder, get, post, web};
 
 use cosmox_backend_api::{
     Context,
@@ -25,6 +25,7 @@ actix_web_error! {
         TooLarge() => {code: 413},
         DeletionConflict() => {code: 409},
         ProcessingConflict() => {code: 409},
+        NotImplemented() => {code: 501},
         InternalError() => {code: 500},
     }
 }
@@ -68,8 +69,8 @@ pub async fn modify(
 }
 
 #[get("/{rid}/metadata")]
-pub async fn get_metadata() -> impl Responder {
-    HttpResponse::NotImplemented().body("Not implemented {rid}/metadata api")
+pub async fn get_metadata(ctx: web::ReqData<Context<'_>>, rid: web::Path<u64>) -> impl Responder {
+    into_message!(api::resource::get_metadata(&mut ctx.into_inner(), *rid).await)
 }
 
 #[post("/{rid}/tag/add")]

@@ -31,17 +31,17 @@ paths:
   /api/system/restart:
     post:
       tags: [System]
-      summary: Restart the server
+      summary: Restart the server (not implemented)
       operationId: systemRestart
       security:
         - ApiKeyAuth: []
       responses:
-        "200":
-          description: Server restart initiated
+        "501":
+          description: Not implemented
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Message_Empty"
+                $ref: "#/components/schemas/Message_Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -949,9 +949,9 @@ paths:
         "501":
           description: Not implemented
           content:
-            text/plain:
+            application/json:
               schema:
-                type: string
+                $ref: "#/components/schemas/Message_Error"
 
   /api/resource/{rid}/tag/add:
     post:

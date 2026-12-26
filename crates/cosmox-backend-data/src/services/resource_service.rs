@@ -45,6 +45,9 @@ pub enum ResourceError {
     #[error("Resource '{0}' is currently being processed.")]
     ProcessingConflict(u64),
 
+    #[error("Not implemented: {0}")]
+    NotImplemented(&'static str),
+
     /// Indicates an unexpected server-side issue.
     #[error("Internal server error: {0}")]
     InternalError(String),
