@@ -288,14 +288,6 @@ impl Api for DirectApi {
             ))
         })
     }
-    fn resource_get_metadata(&self, _rid: u64) -> ApiFuture<'_, serde_json::Value> {
-        Box::pin(async {
-            Err(SdkError::Internal(
-                "Direct transport not implemented yet".into(),
-            ))
-        })
-    }
-
     fn acl_query_role(&self) -> ApiFuture<'_, Vec<Role>> {
         Box::pin(async {
             Err(SdkError::Internal(

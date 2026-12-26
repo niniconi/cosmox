@@ -557,10 +557,6 @@ impl Api for HttpApi {
         })
     }
 
-    fn resource_get_metadata(&self, rid: u64) -> ApiFuture<'_, serde_json::Value> {
-        Box::pin(async move { self.get(&format!("/resource/{rid}/metadata")).await })
-    }
-
     fn acl_query_role(&self) -> ApiFuture<'_, Vec<Role>> {
         Box::pin(async move { self.get("/user/acl/query/role").await })
     }

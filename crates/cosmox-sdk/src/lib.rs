@@ -108,7 +108,6 @@ pub trait Api {
         rid: u64,
         tag_ids: Vec<u64>,
     ) -> ApiFuture<'_, Vec<ResourcesRelatedTags>>;
-    fn resource_get_metadata(&self, rid: u64) -> ApiFuture<'_, serde_json::Value>;
 
     fn acl_query_role(&self) -> ApiFuture<'_, Vec<Role>>;
     fn acl_query_permission(&self) -> ApiFuture<'_, Vec<Permission>>;
