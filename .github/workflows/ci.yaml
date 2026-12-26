@@ -23,8 +23,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust 1.100.1
+        uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: rustfmt
       - name: Cache Cargo dependencies
@@ -45,8 +45,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev ffmpeg liblua5.4-dev pkg-config
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust 1.100.1
+        uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: clippy
       - name: Cache Cargo dependencies
@@ -82,7 +82,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev libpostproc-dev ffmpeg liblua5.4-dev pkg-config
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.100.1
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
       - name: cargo generate-lockfile
@@ -122,8 +122,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
 
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust 1.100.1
+        uses: dtolnay/rust-toolchain@1.100.1
 
       - name: Cache Cross target directory
         uses: Swatinem/rust-cache@v2

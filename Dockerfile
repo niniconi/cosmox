@@ -7,7 +7,7 @@
 # strategy used by `.github/workflows/build-and-push-image.yaml` must stay
 # unchanged, so that the release pipeline keeps working as-is.
 # ---------------------------------------------------------------------------
-FROM rust:slim-bookworm AS builder
+FROM rust:1.100.1-slim-bookworm AS builder
 
 # Core build dependencies required by the root package and its direct
 # dependencies. cosmox-lua and cosmox-ffmpeg are workspace members but not in
@@ -139,7 +139,7 @@ ENV RUSTUP_HOME=/usr/local/rustup \
     PATH=/usr/local/cargo/bin:$PATH
 
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-      | sh -s -- -y --profile minimal --default-toolchain stable \
+      | sh -s -- -y --profile minimal --default-toolchain 1.100.1 \
     && rustup target add wasm32-unknown-unknown
 
 WORKDIR /src
@@ -165,7 +165,7 @@ RUN flutter build web --release
 # seeds it into `cosmox.plugin.path` at startup. No ref is pinned yet on purpose
 # (see the frontend stage).
 # ---------------------------------------------------------------------------
-FROM rust:slim-bookworm AS plugins
+FROM rust:1.100.1-slim-bookworm AS plugins
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
