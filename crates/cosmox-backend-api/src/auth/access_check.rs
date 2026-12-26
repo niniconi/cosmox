@@ -46,7 +46,8 @@ fn check_permissions(
         | Endpoint::GetPluginConfig
         | Endpoint::SetPluginConfig
         | Endpoint::ExecutePluginCommand
-        | Endpoint::PluginInfo => perm_iter.any(|x| x.name == "Plugin.Manage"),
+        | Endpoint::PluginInfo
+        | Endpoint::QueryPlugin => perm_iter.any(|x| x.name == "Plugin.Manage"),
 
         Endpoint::Register => perm_iter.any(|x| x.name == "User.Create"),
         Endpoint::DeleteUser { .. } => {
@@ -296,5 +297,37 @@ pub async fn check_resource_access(ctx: &mut Context<'_>) -> Result<RequestUser,
         }
     } else {
         Err(AuthError::Unauthorized(String::default()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cosmox_backend_data::entities::permissions;
+
+    fn permission(name: &str) -> Permission {
+        permissions::Model {
+            pid: 1,
+            name: name.to_string(),
+            description: None,
+            builtin: 1,
+        }
+    }
+
+    #[test]
+    fn query_plugin_requires_plugin_manage() {
+        assert!(!check_permissions(Endpoint::QueryPlugin, &[], None, None));
+        assert!(check_permissions(
+            Endpoint::QueryPlugin,
+            &[permission("Plugin.Manage")],
+            None,
+            None
+        ));
+        assert!(!check_permissions(
+            Endpoint::QueryPlugin,
+            &[permission("Plugin.Install")],
+            None,
+            None
+        ));
     }
 }
