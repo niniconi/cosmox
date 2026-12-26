@@ -2,7 +2,7 @@ use core::fmt::Display;
 use std::{borrow::Cow, collections::HashMap, io, path::PathBuf, str::FromStr, sync::Arc};
 
 use bytes::Bytes;
-use chrono::Utc;
+use chrono::{NaiveDateTime, Utc};
 use common::message::Pagination;
 use cosmox_configuration::Configuration;
 use cosmox_macros::page_helper;
@@ -129,6 +129,32 @@ pub struct UserResp {
     pub uid: u64,
     pub username: String,
     pub email: Option<String>,
+}
+
+/// HTTP response view of a user, excluding the password hash.
+#[derive(Debug, Clone, Serialize)]
+pub struct UserResponse {
+    pub uid: u64,
+    pub username: String,
+    pub email: Option<String>,
+    pub nickname: Option<String>,
+    pub avatar: Option<u64>,
+    pub create_datetime: NaiveDateTime,
+    pub last_update_datetime: NaiveDateTime,
+}
+
+impl From<users::Model> for UserResponse {
+    fn from(user: users::Model) -> Self {
+        Self {
+            uid: user.uid,
+            username: user.username,
+            email: user.email,
+            nickname: user.nickname,
+            avatar: user.avatar,
+            create_datetime: user.create_datetime,
+            last_update_datetime: user.last_update_datetime,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -522,4 +548,29 @@ where
             FileError::InternalError(format!("Update user {uid} avatar failed: {err}"))
         })?;
     Ok(push_response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn user_json_omits_password() {
+        let now = Utc::now().naive_utc();
+        let user = users::Model {
+            uid: 1,
+            password: "secret".to_string(),
+            username: "tester".to_string(),
+            avatar: None,
+            nickname: None,
+            create_datetime: now,
+            last_update_datetime: now,
+            email: None,
+        };
+
+        let value = serde_json::to_value(UserResponse::from(user)).unwrap();
+        assert!(value.get("password").is_none());
+        assert_eq!(value["uid"], 1);
+        assert_eq!(value["username"], "tester");
+    }
 }

@@ -7,6 +7,8 @@
 
 use cosmox_macros::rkyv_ipc_view;
 
+use crate::services::user_service::UserResponse;
+
 rkyv_ipc_view! {
   pub struct LibraryView for crate::define::Library {
     pub lid: u64,
@@ -78,6 +80,20 @@ rkyv_ipc_view! {
     pub email: Option<String>,
     skip password,
   }
+}
+
+impl From<UserResponse> for UserView {
+    fn from(value: UserResponse) -> Self {
+        Self {
+            uid: value.uid,
+            username: value.username,
+            avatar: value.avatar,
+            nickname: value.nickname,
+            create_datetime: value.create_datetime.and_utc().timestamp(),
+            last_update_datetime: value.last_update_datetime.and_utc().timestamp(),
+            email: value.email,
+        }
+    }
 }
 
 rkyv_ipc_view! {

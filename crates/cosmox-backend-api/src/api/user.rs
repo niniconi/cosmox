@@ -4,15 +4,12 @@ use bytes::Bytes;
 use cosmox_backend_data::services::{
     device_service,
     file_service::{FileError, PushResponse},
-    user_service::{self, UserResp},
+    user_service::{self, UserResp, UserResponse},
 };
-pub use cosmox_backend_data::{
-    define::User,
-    services::{
-        device_service::{DeviceLoginInfo, DeviceQueryRequest, DeviceSession},
-        user_service::{
-            UserDeleteRequest, UserError, UserLoginRequest, UserQueryRequest, UserSignUpRequest,
-        },
+pub use cosmox_backend_data::services::{
+    device_service::{DeviceLoginInfo, DeviceQueryRequest, DeviceSession},
+    user_service::{
+        UserDeleteRequest, UserError, UserLoginRequest, UserQueryRequest, UserSignUpRequest,
     },
 };
 use futures_util::StreamExt;
@@ -25,9 +22,12 @@ use crate::{
 pub async fn get_user(
     ctx: &mut Context<'_>,
     uid: u64,
-) -> Result<Message<User>, ApiError<UserError>> {
+) -> Result<Message<UserResponse>, ApiError<UserError>> {
     ctx.access_ctx.endpoint = api::Endpoint::GetUser { uid };
-    Message::from_service(ctx, user_service::get_user(uid)).await
+    Message::from_service(ctx, async move {
+        user_service::get_user(uid).await.map(UserResponse::from)
+    })
+    .await
 }
 
 pub async fn register(
@@ -97,9 +97,19 @@ pub async fn delete(ctx: &mut Context<'_>, uid: u64) -> Result<Message<()>, ApiE
 pub async fn query(
     ctx: &mut Context<'_>,
     payload: Arc<UserQueryRequest>,
-) -> Result<Message<Vec<User>>, ApiError<UserError>> {
+) -> Result<Message<Vec<UserResponse>>, ApiError<UserError>> {
     ctx.access_ctx.endpoint = api::Endpoint::QueryUser;
-    Message::<Vec<User>>::from_service(ctx, user_service::query(payload)).await
+    Message::<Vec<UserResponse>>::from_service(ctx, async move {
+        user_service::query(payload)
+            .await
+            .map(|(users, pagination)| {
+                (
+                    users.into_iter().map(UserResponse::from).collect(),
+                    pagination,
+                )
+            })
+    })
+    .await
 }
 
 pub async fn upload_user_avatar<S, E>(
