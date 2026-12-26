@@ -1441,11 +1441,13 @@ paths:
           description: Filter by enabled, disabled, or invalid state.
           schema:
             type: string
+            enum: [enabled, disabled, invalid]
         - name: plugin_type
           in: query
           description: Filter by builtin, external, or invalid plugin type.
           schema:
             type: string
+            enum: [builtin, external, invalid]
         - name: sort_by
           in: query
           schema:
@@ -2948,7 +2950,7 @@ components:
         task_id: { type: integer, format: int64 }
         lid: { type: integer, format: int64 }
         status: { type: string, enum: [queued, running, succeeded, partial_failed, failed, cancelled] }
-        stage: { type: string }
+        stage: { type: string, enum: [queued, prepare, file_walk, normalize, enrich, persist, done] }
         discovered_count: { type: integer, format: int64 }
         added_count: { type: integer, format: int64 }
         updated_count: { type: integer, format: int64 }
@@ -2969,7 +2971,7 @@ components:
         force: { type: boolean }
         ttl_secs: { type: integer, format: int64, nullable: true }
         status: { type: string, enum: [queued, running, succeeded, partial_failed, failed, cancelled] }
-        stage: { type: string }
+        stage: { type: string, enum: [queued, prepare, file_walk, normalize, enrich, persist, done] }
         current_lid: { type: integer, format: int64, nullable: true }
         discovered_count: { type: integer, format: int64 }
         added_count: { type: integer, format: int64 }
