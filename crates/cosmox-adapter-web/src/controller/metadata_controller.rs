@@ -3,12 +3,11 @@ use cosmox_backend_api::{
     Context,
     api::{
         self,
-        metadata::{MetadataError, MetadataQueryKey},
+        metadata::{MetadataError, MetadataQueryKey, MetadataQueryParams},
     },
     message,
 };
 use cosmox_macros::actix_web_error;
-use serde::Deserialize;
 
 use crate::into_message;
 
@@ -17,12 +16,6 @@ actix_web_error! {
         NotFound() => {code: 404},
         InternalError() => {code: 500},
     }
-}
-
-#[derive(Deserialize)]
-struct QueryParams {
-    depth: usize,
-    lid: Option<u64>,
 }
 
 #[get("/{rid}")]
@@ -34,7 +27,7 @@ pub async fn get(ctx: web::ReqData<Context<'_>>, rid: web::Path<u64>) -> impl Re
 #[get("/query/root")]
 pub async fn query_root(
     ctx: web::ReqData<Context<'_>>,
-    params: web::Query<QueryParams>,
+    params: web::Query<MetadataQueryParams>,
 ) -> impl Responder {
     into_message!(
         api::metadata::query(
@@ -52,7 +45,7 @@ pub async fn query_root(
 pub async fn query_by_id(
     ctx: web::ReqData<Context<'_>>,
     rid: web::Path<u64>,
-    params: web::Query<QueryParams>,
+    params: web::Query<MetadataQueryParams>,
 ) -> impl Responder {
     into_message!(
         api::metadata::query(

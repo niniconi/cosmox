@@ -1,9 +1,17 @@
 use std::fmt;
 
+use serde::Deserialize;
+
 use crate::{
     Context, api,
     message::{ApiError, FromService, Message},
 };
+
+#[derive(Debug, Deserialize)]
+pub struct GetSubPathParams {
+    pub path: String,
+    pub show_hide: Option<bool>,
+}
 
 #[derive(Debug)]
 pub enum PathTreeError {

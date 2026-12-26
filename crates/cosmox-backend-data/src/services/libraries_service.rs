@@ -83,6 +83,11 @@ pub struct ModifyLibraryRequest {
     pub description: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct LibraryDeleteRequest {
+    pub lid: u64,
+}
+
 /// create library with tags and paths
 /// # Arguments
 /// - `payload` - library creation request

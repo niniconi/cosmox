@@ -10,7 +10,8 @@ use crate::{
 pub use cosmox_backend_data::{
     define::{LibrariesRelatedTags, Library, LibraryPath, Type},
     services::libraries_service::{
-        LibraryAddRequest, LibraryError, LibraryQueryRequest, ModifyLibraryRequest,
+        LibraryAddRequest, LibraryDeleteRequest, LibraryError, LibraryQueryRequest,
+        ModifyLibraryRequest,
     },
 };
 

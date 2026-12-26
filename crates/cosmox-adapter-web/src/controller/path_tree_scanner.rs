@@ -1,8 +1,9 @@
 use actix_web::{Responder, get, web};
-use cosmox_backend_api::{api::path_tree::PathTreeError, message};
+use cosmox_backend_api::{
+    api::path_tree::{GetSubPathParams, PathTreeError},
+    message,
+};
 use cosmox_macros::actix_web_error;
-use serde::Deserialize;
-use utoipa::IntoParams;
 
 use crate::into_message;
 
@@ -10,12 +11,6 @@ actix_web_error! {
     PathTreeError {
         IoError() => {code: 500},
     }
-}
-
-#[derive(Debug, Deserialize, IntoParams)]
-pub struct GetSubPathParams {
-    path: String,
-    show_hide: Option<bool>,
 }
 
 #[get("/path/list")]

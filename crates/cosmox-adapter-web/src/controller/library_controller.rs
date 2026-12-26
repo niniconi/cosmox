@@ -5,19 +5,16 @@ use cosmox_backend_api::{
     Context,
     api::{
         self,
-        library::{LibraryAddRequest, LibraryError, LibraryQueryRequest, ModifyLibraryRequest},
+        library::{
+            LibraryAddRequest, LibraryDeleteRequest, LibraryError, LibraryQueryRequest,
+            ModifyLibraryRequest,
+        },
     },
     message,
 };
 use cosmox_macros::actix_web_error;
-use serde::Deserialize;
 
 use crate::into_message;
-
-#[derive(Deserialize)]
-pub struct LibraryDeleteRequest {
-    pub lid: u64,
-}
 
 actix_web_error! {
     LibraryError {

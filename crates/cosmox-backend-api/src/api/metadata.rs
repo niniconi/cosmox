@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use cosmox_api::metadata::MetadataNode;
 use cosmox_backend_data::services::metadata_service;
+use serde::Deserialize;
 
 use crate::{
     Context, api,
@@ -11,6 +12,12 @@ use crate::{
 pub use cosmox_backend_data::services::metadata_service::{
     MetadataError, MetadataQueryKey, MetadataQueryRequest,
 };
+
+#[derive(Debug, Deserialize)]
+pub struct MetadataQueryParams {
+    pub depth: usize,
+    pub lid: Option<u64>,
+}
 
 pub async fn get(
     ctx: &mut Context<'_>,
