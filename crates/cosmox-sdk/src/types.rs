@@ -301,6 +301,7 @@ pub struct Role {
     pub rid: u64,
     pub name: String,
     pub description: Option<String>,
+    pub builtin: i8,
 }
 
 #[derive(Debug, Serialize)]
@@ -314,6 +315,7 @@ pub struct Permission {
     pub pid: u64,
     pub name: String,
     pub description: Option<String>,
+    pub builtin: i8,
 }
 
 #[derive(Debug, Serialize)]
@@ -597,5 +599,18 @@ mod tests {
         )
         .unwrap();
         assert_eq!(library.r#type, 2);
+    }
+
+    #[test]
+    fn role_and_permission_expose_builtin() {
+        let role: Role =
+            serde_json::from_str(r#"{"rid":1,"name":"admin","description":null,"builtin":1}"#)
+                .unwrap();
+        assert_eq!(role.builtin, 1);
+
+        let permission: Permission =
+            serde_json::from_str(r#"{"pid":2,"name":"User.View","description":null,"builtin":0}"#)
+                .unwrap();
+        assert_eq!(permission.builtin, 0);
     }
 }

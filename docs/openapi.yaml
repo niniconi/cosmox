@@ -2121,6 +2121,32 @@ components:
           format: email
           nullable: true
 
+    Role:
+      type: object
+      properties:
+        rid:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        builtin:
+          type: integer
+
+    Permission:
+      type: object
+      properties:
+        pid:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        builtin:
+          type: integer
+
     RoleAddRequest:
       type: object
       required: [name]
