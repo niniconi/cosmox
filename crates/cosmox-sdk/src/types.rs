@@ -296,6 +296,11 @@ pub struct ResourceModifyRequest {
     pub description: Option<String>,
 }
 
+#[derive(Debug, Serialize)]
+pub struct ResourceAddTagRequest {
+    pub tags: Vec<u64>,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct ResourceDeleteRequest {
     pub rid: u64,
@@ -386,6 +391,18 @@ pub struct PluginConfig {
     pub settings: String,
 }
 
+#[derive(Debug, Serialize)]
+pub struct PluginConfigRequest {
+    pub settings: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PluginCommandRequest {
+    pub name: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginHealth {
     pub status: String,
@@ -442,7 +459,7 @@ impl Default for ScanTaskAddRequest {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct ScanTaskQueryRequest {
     pub lid: Option<u64>,
     pub status: Option<String>,
@@ -451,7 +468,22 @@ pub struct ScanTaskQueryRequest {
     #[serde(rename = "sort_by")]
     pub sort: Option<String>,
     pub page: Option<u64>,
-    pub page_size: Option<u64>,
+    #[serde(default = "default_page_size")]
+    pub page_size: u64,
+}
+
+impl Default for ScanTaskQueryRequest {
+    fn default() -> Self {
+        Self {
+            lid: None,
+            status: None,
+            mode: None,
+            scope: None,
+            sort: None,
+            page: None,
+            page_size: default_page_size(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -580,13 +612,13 @@ pub struct SearchRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lid: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub before_create_datetime: Option<String>,
+    pub before_create_datetime: Option<NaiveDateTime>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub after_create_datetime: Option<String>,
+    pub after_create_datetime: Option<NaiveDateTime>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub before_last_update_datetime: Option<String>,
+    pub before_last_update_datetime: Option<NaiveDateTime>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub after_last_update_datetime: Option<String>,
+    pub after_last_update_datetime: Option<NaiveDateTime>,
     #[serde(rename = "sort_by", skip_serializing_if = "Option::is_none")]
     pub sort: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -644,5 +676,39 @@ mod tests {
             ))
         );
         assert!(run.finished_at.is_none());
+    }
+
+    #[test]
+    fn request_types_match_backend_shapes() {
+        let query = ScanTaskQueryRequest::default();
+        assert_eq!(query.page_size, 40);
+
+        let search = SearchRequest {
+            keyword: "x".to_string(),
+            tags: None,
+            lid: None,
+            before_create_datetime: Some(
+                NaiveDateTime::parse_from_str("2026-01-01T00:00:00", "%Y-%m-%dT%H:%M:%S").unwrap(),
+            ),
+            after_create_datetime: None,
+            before_last_update_datetime: None,
+            after_last_update_datetime: None,
+            sort: None,
+            page: None,
+            page_size: 40,
+        };
+        let value = serde_json::to_value(&search).unwrap();
+        assert_eq!(value["before_create_datetime"], "2026-01-01T00:00:00");
+
+        let command = PluginCommandRequest {
+            name: "cmd".to_string(),
+            args: vec![],
+        };
+        let value = serde_json::to_value(&command).unwrap();
+        assert_eq!(value["args"], serde_json::json!([]));
+
+        let tag_request = ResourceAddTagRequest { tags: vec![1, 2] };
+        let value = serde_json::to_value(&tag_request).unwrap();
+        assert_eq!(value["tags"], serde_json::json!([1, 2]));
     }
 }

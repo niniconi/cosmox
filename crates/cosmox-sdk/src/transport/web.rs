@@ -1,5 +1,6 @@
 use std::sync::Mutex;
 
+use chrono::NaiveDateTime;
 use reqwest::header::{self, HeaderValue};
 use url::Url;
 
@@ -10,14 +11,15 @@ use crate::{
         DeviceQueryRequest, DeviceSession, InitStatus, InitializeConfig, InstallPlugin,
         LibrariesRelatedTags, Library, LibraryAdd, LibraryDeleteRequest, LibraryModify,
         LibraryPath, LibraryQueryRequest, LibraryType, LogFileInfo, Message, MessagePayload,
-        Metadata, MetadataExtend, MetadataQueryKey, Permission, PermissionAddRequest, PluginConfig,
-        PluginHealth, PluginQueryItem, PluginQueryRequest, PushResponse, Resource,
-        ResourceAddRequest, ResourceModifyRequest, ResourceQueryRequest, ResourcesRelatedTags,
-        Role, RoleAddRequest, RoleLinkPermissionAddRequest, ScanTask, ScanTaskAddRequest,
-        ScanTaskQueryRequest, ScannerInfo, SearchRequest, SystemInfo, SystemLogRequest,
-        SystemLogResponse, Tag, TagAddRequest, TagCatalogEntry, TagGroup, TagGroupAddRequest,
-        TagGroupDeleteRequest, TagGroupQueryRequest, TagQueryRequest, User, UserLogin,
-        UserQueryRequest, UserResp, UserRoleAddRequest, UserSignUp,
+        Metadata, MetadataExtend, MetadataQueryKey, Permission, PermissionAddRequest,
+        PluginCommandRequest, PluginConfig, PluginConfigRequest, PluginHealth, PluginQueryItem,
+        PluginQueryRequest, PushResponse, Resource, ResourceAddRequest, ResourceAddTagRequest,
+        ResourceModifyRequest, ResourceQueryRequest, ResourcesRelatedTags, Role, RoleAddRequest,
+        RoleLinkPermissionAddRequest, ScanTask, ScanTaskAddRequest, ScanTaskQueryRequest,
+        ScannerInfo, SearchRequest, SystemInfo, SystemLogRequest, SystemLogResponse, Tag,
+        TagAddRequest, TagCatalogEntry, TagGroup, TagGroupAddRequest, TagGroupDeleteRequest,
+        TagGroupQueryRequest, TagQueryRequest, User, UserLogin, UserQueryRequest, UserResp,
+        UserRoleAddRequest, UserSignUp,
     },
 };
 
@@ -288,6 +290,10 @@ fn normalize_api_base_url(address: &str) -> Result<String, SdkError> {
     Ok(format!("{origin}{prefix}/api"))
 }
 
+fn format_naive_datetime(value: &NaiveDateTime) -> String {
+    value.to_string().replace(' ', "T")
+}
+
 fn build_page_query<T: serde::Serialize>(params: &T) -> String {
     let mut pairs: Vec<String> = Vec::new();
     if let Ok(serde_json::Value::Object(map)) = serde_json::to_value(params) {
@@ -547,7 +553,7 @@ impl Api for HttpApi {
         Box::pin(async move {
             self.post(
                 &format!("/resource/{rid}/tag/add"),
-                &serde_json::json!({ "tags": tag_ids }),
+                &ResourceAddTagRequest { tags: tag_ids },
             )
             .await
         })
@@ -617,7 +623,7 @@ impl Api for HttpApi {
         Box::pin(async move {
             self.post(
                 &format!("/plugin/{name}/config"),
-                &serde_json::json!({ "settings": settings }),
+                &PluginConfigRequest { settings },
             )
             .await
         })
@@ -632,7 +638,10 @@ impl Api for HttpApi {
         Box::pin(async move {
             self.post(
                 &format!("/plugin/{name}/command"),
-                &serde_json::json!({ "name": command, "args": args }),
+                &PluginCommandRequest {
+                    name: command,
+                    args,
+                },
             )
             .await
         })
@@ -734,16 +743,28 @@ impl Api for HttpApi {
                 parts.push(format!("lid={l}"));
             }
             if let Some(d) = &params.before_create_datetime {
-                parts.push(format!("before_create_datetime={d}"));
+                parts.push(format!(
+                    "before_create_datetime={}",
+                    format_naive_datetime(d)
+                ));
             }
             if let Some(d) = &params.after_create_datetime {
-                parts.push(format!("after_create_datetime={d}"));
+                parts.push(format!(
+                    "after_create_datetime={}",
+                    format_naive_datetime(d)
+                ));
             }
             if let Some(d) = &params.before_last_update_datetime {
-                parts.push(format!("before_last_update_datetime={d}"));
+                parts.push(format!(
+                    "before_last_update_datetime={}",
+                    format_naive_datetime(d)
+                ));
             }
             if let Some(d) = &params.after_last_update_datetime {
-                parts.push(format!("after_last_update_datetime={d}"));
+                parts.push(format!(
+                    "after_last_update_datetime={}",
+                    format_naive_datetime(d)
+                ));
             }
             if let Some(s) = &params.sort {
                 parts.push(format!("sort_by={s}"));
@@ -853,5 +874,13 @@ mod tests {
     fn non_http_scheme_is_rejected() {
         assert!(normalize_api_base_url("ftp://localhost/base").is_err());
         assert!(normalize_api_base_url("not a url").is_err());
+    }
+
+    #[test]
+    fn naive_datetime_query_format_is_iso() {
+        let value =
+            chrono::NaiveDateTime::parse_from_str("2026-01-01 00:00:00", "%Y-%m-%d %H:%M:%S")
+                .unwrap();
+        assert_eq!(super::format_naive_datetime(&value), "2026-01-01T00:00:00");
     }
 }
