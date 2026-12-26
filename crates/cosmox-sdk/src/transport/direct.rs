@@ -398,7 +398,7 @@ impl Api for DirectApi {
         })
     }
 
-    fn plugin_install(&self, _payload: InstallPlugin) -> ApiFuture<'_, String> {
+    fn plugin_install(&self, _payload: InstallPlugin) -> ApiFuture<'_, ()> {
         Box::pin(async {
             Err(SdkError::Internal(
                 "Direct transport not implemented yet".into(),

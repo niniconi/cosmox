@@ -124,7 +124,7 @@ pub trait Api {
     fn plugin_set_config(&self, name: String, settings: String) -> ApiFuture<'_, ()>;
     fn plugin_command(&self, name: String, command: String, args: Vec<String>)
     -> ApiFuture<'_, ()>;
-    fn plugin_install(&self, payload: InstallPlugin) -> ApiFuture<'_, String>;
+    fn plugin_install(&self, payload: InstallPlugin) -> ApiFuture<'_, ()>;
     fn plugin_uninstall(&self, name: String) -> ApiFuture<'_, ()>;
     fn plugin_enable(&self, name: String) -> ApiFuture<'_, ()>;
     fn plugin_disable(&self, name: String) -> ApiFuture<'_, ()>;

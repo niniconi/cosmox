@@ -385,17 +385,11 @@ impl Api for HttpApi {
     }
 
     fn system_restart(&self) -> ApiFuture<'_, ()> {
-        Box::pin(async move {
-            let _: String = self.post_path("/system/restart").await?;
-            Ok(())
-        })
+        Box::pin(async move { self.post_path("/system/restart").await })
     }
 
     fn system_shutdown(&self) -> ApiFuture<'_, ()> {
-        Box::pin(async move {
-            let _: String = self.post_path("/system/shutdown").await?;
-            Ok(())
-        })
+        Box::pin(async move { self.post_path("/system/shutdown").await })
     }
 
     fn system_delete_all(&self) -> ApiFuture<'_, ()> {
@@ -640,7 +634,7 @@ impl Api for HttpApi {
         })
     }
 
-    fn plugin_install(&self, payload: InstallPlugin) -> ApiFuture<'_, String> {
+    fn plugin_install(&self, payload: InstallPlugin) -> ApiFuture<'_, ()> {
         Box::pin(async move {
             match payload {
                 InstallPlugin::Url(url) => {
@@ -786,6 +780,15 @@ impl Api for HttpApi {
 #[cfg(test)]
 mod tests {
     use super::normalize_api_base_url;
+
+    #[test]
+    fn empty_payload_extracts_unit() {
+        let msg: crate::types::Message<()> = serde_json::from_str(
+            r#"{"code":"200","message":"","status":"success","datetime":"2026-01-01T00:00:00Z","pagination":null}"#,
+        )
+        .unwrap();
+        assert!(super::HttpApi::extract(msg).is_ok());
+    }
 
     #[test]
     fn api_and_root_urls_are_derived_from_server_url() {

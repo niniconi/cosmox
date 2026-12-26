@@ -14,7 +14,7 @@ pub async fn info(ctx: &mut Context<'_>) -> Result<Message<SystemInfo>, ApiError
 }
 
 /// Restart server
-pub async fn restart(ctx: &mut Context<'_>) -> Result<(), ApiError<SystemError>> {
+pub async fn restart(ctx: &mut Context<'_>) -> Result<Message<()>, ApiError<SystemError>> {
     ctx.access_ctx.endpoint = api::Endpoint::SystemRestart;
     unimplemented!("Not implemented restart api")
 }

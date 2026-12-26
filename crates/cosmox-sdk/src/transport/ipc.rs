@@ -425,7 +425,7 @@ impl Api for IpcApi {
         })
     }
 
-    fn plugin_install(&self, _payload: InstallPlugin) -> ApiFuture<'_, String> {
+    fn plugin_install(&self, _payload: InstallPlugin) -> ApiFuture<'_, ()> {
         Box::pin(async {
             Err(SdkError::Internal(
                 "IPC transport not implemented yet".into(),
