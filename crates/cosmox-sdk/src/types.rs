@@ -467,8 +467,8 @@ pub struct ScanRun {
     pub unchanged_count: u64,
     pub removed_count: u64,
     pub scraped_count: u64,
-    pub started_at: Option<String>,
-    pub finished_at: Option<String>,
+    pub started_at: Option<NaiveDateTime>,
+    pub finished_at: Option<NaiveDateTime>,
     pub last_error: Option<String>,
 }
 
@@ -489,8 +489,8 @@ pub struct ScanTask {
     pub removed_count: u64,
     pub scraped_count: u64,
     pub cancel_requested: bool,
-    pub started_at: Option<String>,
-    pub finished_at: Option<String>,
+    pub started_at: Option<NaiveDateTime>,
+    pub finished_at: Option<NaiveDateTime>,
     pub last_error: Option<String>,
     pub runs: Vec<ScanRun>,
 }
@@ -628,5 +628,21 @@ mod tests {
         assert_eq!(relation.rrtid, 1);
         assert_eq!(relation.rid, 2);
         assert_eq!(relation.tid, 3);
+    }
+
+    #[test]
+    fn scan_run_parses_naive_datetimes() {
+        let run: ScanRun = serde_json::from_str(
+            r#"{"id":1,"task_id":2,"lid":3,"status":"queued","stage":"queued","discovered_count":0,"added_count":0,"updated_count":0,"unchanged_count":0,"removed_count":0,"scraped_count":0,"started_at":"2026-01-01T00:00:00","finished_at":null,"last_error":null}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            run.started_at,
+            Some(NaiveDateTime::new(
+                chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+                chrono::NaiveTime::MIN,
+            ))
+        );
+        assert!(run.finished_at.is_none());
     }
 }
