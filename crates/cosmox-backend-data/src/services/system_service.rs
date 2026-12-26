@@ -18,9 +18,9 @@ use crate::get_db_connection;
 #[derive(Serialize, Deserialize)]
 pub struct SystemInfo {
     pub os: String,
-    pub name: &'static str,
-    pub version: &'static str,
-    pub author: &'static str,
+    pub name: String,
+    pub version: String,
+    pub author: String,
     pub is_first_boot: bool,
 }
 
@@ -63,9 +63,9 @@ pub async fn info() -> Result<SystemInfo, SystemError> {
     // let sys = System::new_all();
     let info = SystemInfo {
         os: System::name().unwrap_or(String::from("Unknown")),
-        name: env!("PROJECT_NAME"),
-        version: env!("CARGO_PKG_VERSION"),
-        author: env!("CARGO_PKG_AUTHORS"),
+        name: env!("PROJECT_NAME").to_string(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        author: env!("CARGO_PKG_AUTHORS").to_string(),
         is_first_boot: Configuration::get_global_configuration()
             .state
             .is_first_boot
@@ -622,5 +622,20 @@ mod tests {
             restart().await,
             Err(SystemError::NotImplemented("restart"))
         ));
+    }
+
+    #[test]
+    fn system_info_serializes_string_fields() {
+        let info = SystemInfo {
+            os: "linux".to_string(),
+            name: "cosmox".to_string(),
+            version: "0.1.0".to_string(),
+            author: "cosmox".to_string(),
+            is_first_boot: false,
+        };
+        let value = serde_json::to_value(&info).unwrap();
+        assert_eq!(value["name"], "cosmox");
+        assert_eq!(value["version"], "0.1.0");
+        assert_eq!(value["author"], "cosmox");
     }
 }
