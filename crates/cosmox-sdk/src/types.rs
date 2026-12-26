@@ -168,7 +168,7 @@ pub struct Library {
     pub lid: u64,
     pub name: Option<String>,
     pub description: Option<String>,
-    pub r#type: Option<u64>,
+    pub r#type: u64,
     pub create_by_uid: u64,
     pub create_datetime: NaiveDateTime,
     pub last_update_datetime: NaiveDateTime,
@@ -584,4 +584,18 @@ pub struct SearchRequest {
     pub page: Option<u64>,
     #[serde(default = "default_page_size")]
     pub page_size: u64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn library_type_is_a_required_number() {
+        let library: Library = serde_json::from_str(
+            r#"{"lid":1,"name":null,"description":null,"type":2,"create_by_uid":3,"create_datetime":"2026-01-01T00:00:00","last_update_datetime":"2026-01-01T00:00:00"}"#,
+        )
+        .unwrap();
+        assert_eq!(library.r#type, 2);
+    }
 }
