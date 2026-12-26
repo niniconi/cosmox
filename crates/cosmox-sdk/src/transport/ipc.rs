@@ -7,7 +7,7 @@ use crate::{
         LibraryPath, LibraryQueryRequest, LibraryType, LogFileInfo, Metadata, MetadataExtend,
         MetadataQueryKey, Permission, PermissionAddRequest, PluginConfig, PluginHealth,
         PluginQueryItem, PluginQueryRequest, PushResponse, Resource, ResourceAddRequest,
-        ResourceModifyRequest, ResourceQueryRequest, Role, RoleAddRequest,
+        ResourceModifyRequest, ResourceQueryRequest, ResourcesRelatedTags, Role, RoleAddRequest,
         RoleLinkPermissionAddRequest, ScanTask, ScanTaskAddRequest, ScanTaskQueryRequest,
         ScannerInfo, SearchRequest, SystemInfo, SystemLogRequest, SystemLogResponse, Tag,
         TagAddRequest, TagCatalogEntry, TagGroup, TagGroupAddRequest, TagGroupDeleteRequest,
@@ -297,7 +297,11 @@ impl Api for IpcApi {
         })
     }
 
-    fn resource_add_tag(&self, _rid: u64, _tag_ids: Vec<u64>) -> ApiFuture<'_, serde_json::Value> {
+    fn resource_add_tag(
+        &self,
+        _rid: u64,
+        _tag_ids: Vec<u64>,
+    ) -> ApiFuture<'_, Vec<ResourcesRelatedTags>> {
         Box::pin(async {
             Err(SdkError::Internal(
                 "IPC transport not implemented yet".into(),
@@ -542,7 +546,7 @@ impl Api for IpcApi {
         })
     }
 
-    fn search(&self, _query: SearchRequest) -> ApiFuture<'_, serde_json::Value> {
+    fn search(&self, _query: SearchRequest) -> ApiFuture<'_, Vec<Resource>> {
         Box::pin(async {
             Err(SdkError::Internal(
                 "IPC transport not implemented yet".into(),

@@ -275,6 +275,13 @@ pub struct Resource {
     pub cover: Option<u64>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct ResourcesRelatedTags {
+    pub rrtid: u64,
+    pub rid: u64,
+    pub tid: u64,
+}
+
 #[derive(Debug, Serialize)]
 pub struct ResourceAddRequest {
     pub name: String,
@@ -612,5 +619,14 @@ mod tests {
             serde_json::from_str(r#"{"pid":2,"name":"User.View","description":null,"builtin":0}"#)
                 .unwrap();
         assert_eq!(permission.builtin, 0);
+    }
+
+    #[test]
+    fn resources_related_tags_include_rrtid() {
+        let relation: ResourcesRelatedTags =
+            serde_json::from_str(r#"{"rrtid":1,"rid":2,"tid":3}"#).unwrap();
+        assert_eq!(relation.rrtid, 1);
+        assert_eq!(relation.rid, 2);
+        assert_eq!(relation.tid, 3);
     }
 }

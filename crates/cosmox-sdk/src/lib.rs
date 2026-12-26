@@ -16,8 +16,8 @@ use crate::types::{
     LibraryQueryRequest, LibraryType, LogFileInfo, Metadata, MetadataExtend, MetadataQueryKey,
     Permission, PermissionAddRequest, PluginConfig, PluginHealth, PluginQueryItem,
     PluginQueryRequest, PushResponse, Resource, ResourceAddRequest, ResourceModifyRequest,
-    ResourceQueryRequest, Role, RoleAddRequest, RoleLinkPermissionAddRequest, ScanTask,
-    ScanTaskAddRequest, ScanTaskQueryRequest, ScannerInfo, SearchRequest, SystemInfo,
+    ResourceQueryRequest, ResourcesRelatedTags, Role, RoleAddRequest, RoleLinkPermissionAddRequest,
+    ScanTask, ScanTaskAddRequest, ScanTaskQueryRequest, ScannerInfo, SearchRequest, SystemInfo,
     SystemLogRequest, SystemLogResponse, Tag, TagAddRequest, TagCatalogEntry, TagGroup,
     TagGroupAddRequest, TagGroupDeleteRequest, TagGroupQueryRequest, TagQueryRequest, User,
     UserLogin, UserQueryRequest, UserResp, UserRoleAddRequest, UserSignUp,
@@ -103,7 +103,11 @@ pub trait Api {
     fn resource_add(&self, payload: ResourceAddRequest) -> ApiFuture<'_, u64>;
     fn resource_modify(&self, rid: u64, payload: ResourceModifyRequest) -> ApiFuture<'_, ()>;
     fn resource_delete(&self, rid: u64) -> ApiFuture<'_, ()>;
-    fn resource_add_tag(&self, rid: u64, tag_ids: Vec<u64>) -> ApiFuture<'_, serde_json::Value>;
+    fn resource_add_tag(
+        &self,
+        rid: u64,
+        tag_ids: Vec<u64>,
+    ) -> ApiFuture<'_, Vec<ResourcesRelatedTags>>;
     fn resource_get_metadata(&self, rid: u64) -> ApiFuture<'_, serde_json::Value>;
 
     fn acl_query_role(&self) -> ApiFuture<'_, Vec<Role>>;
@@ -150,7 +154,7 @@ pub trait Api {
     fn user_upload_avatar(&self, uid: u64, data: Vec<u8>) -> ApiFuture<'_, PushResponse>;
     fn item_push(&self, data: Vec<u8>) -> ApiFuture<'_, PushResponse>;
     fn item_pull(&self, id: u64) -> ApiFuture<'_, Vec<u8>>;
-    fn search(&self, query: SearchRequest) -> ApiFuture<'_, serde_json::Value>;
+    fn search(&self, query: SearchRequest) -> ApiFuture<'_, Vec<Resource>>;
     fn openapi(&self) -> ApiFuture<'_, String>;
     fn docs(&self) -> ApiFuture<'_, String>;
 }

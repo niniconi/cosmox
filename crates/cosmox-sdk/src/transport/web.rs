@@ -12,12 +12,12 @@ use crate::{
         LibraryPath, LibraryQueryRequest, LibraryType, LogFileInfo, Message, MessagePayload,
         Metadata, MetadataExtend, MetadataQueryKey, Permission, PermissionAddRequest, PluginConfig,
         PluginHealth, PluginQueryItem, PluginQueryRequest, PushResponse, Resource,
-        ResourceAddRequest, ResourceModifyRequest, ResourceQueryRequest, Role, RoleAddRequest,
-        RoleLinkPermissionAddRequest, ScanTask, ScanTaskAddRequest, ScanTaskQueryRequest,
-        ScannerInfo, SearchRequest, SystemInfo, SystemLogRequest, SystemLogResponse, Tag,
-        TagAddRequest, TagCatalogEntry, TagGroup, TagGroupAddRequest, TagGroupDeleteRequest,
-        TagGroupQueryRequest, TagQueryRequest, User, UserLogin, UserQueryRequest, UserResp,
-        UserRoleAddRequest, UserSignUp,
+        ResourceAddRequest, ResourceModifyRequest, ResourceQueryRequest, ResourcesRelatedTags,
+        Role, RoleAddRequest, RoleLinkPermissionAddRequest, ScanTask, ScanTaskAddRequest,
+        ScanTaskQueryRequest, ScannerInfo, SearchRequest, SystemInfo, SystemLogRequest,
+        SystemLogResponse, Tag, TagAddRequest, TagCatalogEntry, TagGroup, TagGroupAddRequest,
+        TagGroupDeleteRequest, TagGroupQueryRequest, TagQueryRequest, User, UserLogin,
+        UserQueryRequest, UserResp, UserRoleAddRequest, UserSignUp,
     },
 };
 
@@ -539,7 +539,11 @@ impl Api for HttpApi {
         })
     }
 
-    fn resource_add_tag(&self, rid: u64, tag_ids: Vec<u64>) -> ApiFuture<'_, serde_json::Value> {
+    fn resource_add_tag(
+        &self,
+        rid: u64,
+        tag_ids: Vec<u64>,
+    ) -> ApiFuture<'_, Vec<ResourcesRelatedTags>> {
         Box::pin(async move {
             self.post(
                 &format!("/resource/{rid}/tag/add"),
@@ -719,7 +723,7 @@ impl Api for HttpApi {
         Box::pin(async move { self.post("/initialize", &payload).await })
     }
 
-    fn search(&self, params: SearchRequest) -> ApiFuture<'_, serde_json::Value> {
+    fn search(&self, params: SearchRequest) -> ApiFuture<'_, Vec<Resource>> {
         Box::pin(async move {
             let mut parts: Vec<String> = Vec::new();
             parts.push(format!("keyword={}", params.keyword));
