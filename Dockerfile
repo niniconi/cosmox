@@ -154,7 +154,7 @@ RUN flutter build web --release
 
 # ---------------------------------------------------------------------------
 # Plugin stage
-# Builds the bundled plugins (wasm32-wasip2) and packages each of them into
+# Builds the bundled plugins (wasm32-wasip3) and packages each of them into
 # the layout expected by the plugin loader:
 #
 #     <name>/about.yaml
@@ -172,7 +172,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-RUN rustup target add wasm32-wasip2
+RUN rustup target add wasm32-wasip3
 
 # Packager CLI reused from the builder stage.
 COPY --from=builder /app/target/release/cosmox-plugin-packager /usr/local/bin/cosmox-plugin-packager
@@ -180,7 +180,7 @@ COPY --from=builder /app/target/release/cosmox-plugin-packager /usr/local/bin/co
 WORKDIR /plugins-src
 
 # Each repository is cloned, built with its own `.cargo/config.toml`
-# (which selects the wasm32-wasip2 target), then packaged. `cargo build` must
+# (which selects the wasm32-wasip3 target), then packaged. `cargo build` must
 # run from inside the repository so that its `.cargo/config.toml` and
 # `rust-toolchain.toml` are picked up.
 RUN set -eux; \

@@ -99,7 +99,7 @@ pub fn pack(
     let repo_description = &cargo_package.description;
     let repo_author = &cargo_package.authors.unwrap();
     let repo_license = &cargo_package.license.unwrap_or("custom".to_string());
-    const WASM_TARGET_TRIPLE: &str = "wasm32-wasip2";
+    const WASM_TARGET_TRIPLE: &str = "wasm32-wasip3";
     let plugin_version = &cargo_package.version;
     let (dependencies, conflicts) = if let Some(metadata) = &cargo_package.metadata {
         (metadata.dependencies.clone(), metadata.conflicts.clone())
