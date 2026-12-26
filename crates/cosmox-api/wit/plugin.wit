@@ -243,8 +243,9 @@ interface host-notifier {
 
   /// Called when the host environment changes, such as a host program version update or user session change.
   /// `event` is binary or serialized data related to the event.
+  /// This export is async so plugins can use WASI 0.3 async imports such as HTTP.
   /// deprecated
-  on-event: func(event: list<u8>, context: event-context) -> plugin-result;
+  on-event: async func(event: list<u8>, context: event-context) -> plugin-result;
 }
 
 /// Plugin telemetry and health report interface

@@ -232,6 +232,25 @@ static PLUGIN_MANAGER: LazyLock<RwLock<PluginManager>> = LazyLock::new(|| {
     })
 });
 
+/// Install a process-wide rustls crypto provider.
+///
+/// `wasmtime-wasi-http` enables rustls' `ring` feature while reqwest enables
+/// `aws-lc-rs`; when both features are present rustls cannot choose a default
+/// provider on its own and panics on the first TLS connection. Install
+/// aws-lc-rs once so both the host HTTP client and WASI HTTP use a
+/// deterministic provider.
+fn install_rustls_provider() {
+    static INSTALL: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    INSTALL.get_or_init(|| {
+        if rustls::crypto::aws_lc_rs::default_provider()
+            .install_default()
+            .is_err()
+        {
+            log::debug!("rustls CryptoProvider already installed");
+        }
+    });
+}
+
 /// Plugin Manager
 ///
 /// Plugin Manager lifecycle:
@@ -315,6 +334,7 @@ impl PluginManager {
     /// (dependency resolution + wasm compilation), then starts the
     /// runtime event loop for each wasm component.
     pub async fn init() {
+        install_rustls_provider();
         {
             let plugin_manager_stat = PluginManager::load_plugin_manager_stat().await.unwrap();
 
@@ -1505,11 +1525,16 @@ impl PluginManager {
 
             let event_context = event_context_provider(&mut store);
             let result = {
-                let call_fut = instance.cosmox_plugin_host_notifier().call_on_event(
-                    &mut store,
-                    payload.as_slice(),
-                    event_context,
-                );
+                let call_fut = async {
+                    store
+                        .run_concurrent(async |accessor| {
+                            instance
+                                .cosmox_plugin_host_notifier()
+                                .call_on_event(accessor, payload.clone(), event_context)
+                                .await
+                        })
+                        .await?
+                };
                 tokio::pin!(call_fut);
                 match cancel.as_ref() {
                     Some(cancel_rx) => {

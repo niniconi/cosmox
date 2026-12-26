@@ -946,7 +946,7 @@ fn generate_plugin(
             }
 
             impl cosmox_api::api::bindings::exports::cosmox::plugin::host_notifier::Guest for Plugin {
-                fn on_event(
+                async fn on_event(
                     event: ::std::vec::Vec<u8>,
                     event_context: cosmox_api::api::bindings::exports::cosmox::plugin::host_notifier::EventContext,
                 ) -> cosmox_api::api::bindings::exports::cosmox::plugin::host_notifier::PluginResult
@@ -1119,7 +1119,7 @@ mod tests {
                 }
 
                 impl cosmox_api::api::bindings::exports::cosmox::plugin::host_notifier::Guest for Plugin {
-                    fn on_event(
+                    async fn on_event(
                         event: ::std::vec::Vec<u8>,
                         event_context: cosmox_api::api::bindings::exports::cosmox::plugin::host_notifier::EventContext,
                     ) -> cosmox_api::api::bindings::exports::cosmox::plugin::host_notifier::PluginResult

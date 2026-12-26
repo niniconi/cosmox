@@ -116,6 +116,7 @@ rand = "0.10.0"
 regex = "1.12.3"
 reqwest = { version = "0.13.2", default-features = false }
 rig-core = "0.35.0"
+rustls = { version = "0.23.49", default-features = false, features = ["aws-lc-rs"] }
 rkyv = { version = "0.8.16", default-features = false }
 schemars = "1.2.1"
 scraper = "0.26.0"
@@ -144,8 +145,8 @@ utoipa-scalar = { version = "0.3.0", default-features = false }
 uuid = "1.17.0"
 validator = { version = "0.20.0", default-features = false }
 wasmtime = "52.0.1"
-wasmtime-wasi = { version = "52.0.1", default-features = false, features = ["p2"] }
-wasmtime-wasi-http = { version = "52.0.1", default-features = false, features = ["p2", "default-send-request"] }
+wasmtime-wasi = { version = "52.0.1", default-features = false, features = ["p3"] }
+wasmtime-wasi-http = { version = "52.0.1", default-features = false, features = ["p3", "default-send-request"] }
 wit-bindgen = { version = "0.62.0" }
 zip = "8.5.0"
 

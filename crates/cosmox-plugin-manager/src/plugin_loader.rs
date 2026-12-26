@@ -498,9 +498,8 @@ impl PluginLoader {
         let build = move || -> Result<WasmComponent> {
             let mut linker: Linker<ComponentRunStates> = Linker::new(engine);
 
-            // wasmtime_wasi::p2::add_to_linker_sync(&mut linker)?;
-            wasmtime_wasi::p2::add_to_linker_async(&mut linker)?;
-            wasmtime_wasi_http::p2::add_only_http_to_linker_async(&mut linker)?;
+            wasmtime_wasi::p3::add_to_linker(&mut linker)?;
+            wasmtime_wasi_http::p3::add_to_linker(&mut linker)?;
 
             // Create a WASI context and put it in a Store; all instances in the store
             // share this context. `WasiCtxBuilder` provides a number of ways to
