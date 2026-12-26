@@ -106,7 +106,7 @@ impl HttpApi {
             req = req.header(header::AUTHORIZATION, h);
         }
         let resp = req.send().await.map_err(classify_reqwest_error)?;
-        check_status(&resp)?;
+        let resp = check_status(resp).await?;
         self.refresh_token(&resp);
         let msg: Message<T> = resp
             .json()
@@ -128,7 +128,7 @@ impl HttpApi {
             req = req.header(header::AUTHORIZATION, h);
         }
         let resp = req.send().await.map_err(classify_reqwest_error)?;
-        check_status(&resp)?;
+        let resp = check_status(resp).await?;
         self.refresh_token(&resp);
         let msg: Message<T> = resp
             .json()
@@ -150,7 +150,7 @@ impl HttpApi {
             req = req.header(header::AUTHORIZATION, h);
         }
         let resp = req.send().await.map_err(classify_reqwest_error)?;
-        check_status(&resp)?;
+        let resp = check_status(resp).await?;
         self.refresh_token(&resp);
         let msg: Message<T> = resp
             .json()
@@ -174,7 +174,7 @@ impl HttpApi {
             req = req.header(header::AUTHORIZATION, h);
         }
         let resp = req.send().await.map_err(classify_reqwest_error)?;
-        check_status(&resp)?;
+        let resp = check_status(resp).await?;
         self.refresh_token(&resp);
         let msg: Message<T> = resp
             .json()
@@ -192,7 +192,7 @@ impl HttpApi {
             req = req.header(header::AUTHORIZATION, h);
         }
         let resp = req.send().await.map_err(classify_reqwest_error)?;
-        check_status(&resp)?;
+        let resp = check_status(resp).await?;
         self.refresh_token(&resp);
         let msg: Message<T> = resp
             .json()
@@ -215,7 +215,7 @@ impl HttpApi {
             req = req.header(header::AUTHORIZATION, h);
         }
         let resp = req.send().await.map_err(classify_reqwest_error)?;
-        check_status(&resp)?;
+        let resp = check_status(resp).await?;
         self.refresh_token(&resp);
         let msg: Message<T> = resp
             .json()
@@ -230,7 +230,7 @@ impl HttpApi {
             req = req.header(header::AUTHORIZATION, h);
         }
         let resp = req.send().await.map_err(classify_reqwest_error)?;
-        check_status(&resp)?;
+        let resp = check_status(resp).await?;
         self.refresh_token(&resp);
         resp.text()
             .await
@@ -243,7 +243,7 @@ impl HttpApi {
             req = req.header(header::AUTHORIZATION, h);
         }
         let resp = req.send().await.map_err(classify_reqwest_error)?;
-        check_status(&resp)?;
+        let resp = check_status(resp).await?;
         self.refresh_token(&resp);
         Ok(resp
             .bytes()
@@ -335,17 +335,44 @@ fn classify_reqwest_error(e: reqwest::Error) -> SdkError {
     }
 }
 
-fn check_status(resp: &reqwest::Response) -> Result<(), SdkError> {
+async fn check_status(resp: reqwest::Response) -> Result<reqwest::Response, SdkError> {
     let status = resp.status().as_u16();
     if status == 401 {
-        Err(SdkError::Unauthenticated)
-    } else if status >= 400 {
-        Err(SdkError::HttpError {
+        return Err(SdkError::Unauthenticated);
+    }
+    if status >= 400 {
+        let message = error_message(resp).await;
+        return Err(SdkError::HttpError {
             status: status as i32,
-            message: format!("HTTP {}", status),
-        })
+            message,
+        });
+    }
+    Ok(resp)
+}
+
+async fn error_message(resp: reqwest::Response) -> String {
+    let status = resp.status().as_u16();
+    let body = resp.text().await.unwrap_or_default();
+    error_message_from_body(status, &body)
+}
+
+fn error_message_from_body(status: u16, body: &str) -> String {
+    if let Ok(message) = serde_json::from_str::<Message<serde_json::Value>>(body) {
+        let mut parts = Vec::new();
+        if !message.message.is_empty() {
+            parts.push(message.message);
+        }
+        if let Some(MessagePayload::Error(errors)) = message.payload {
+            parts.push(format!("{errors:?}"));
+        }
+        if !parts.is_empty() {
+            return parts.join(": ");
+        }
+    }
+    if body.is_empty() {
+        format!("HTTP {status}")
     } else {
-        Ok(())
+        body.to_string()
     }
 }
 
@@ -876,5 +903,19 @@ mod tests {
             chrono::NaiveDateTime::parse_from_str("2026-01-01 00:00:00", "%Y-%m-%d %H:%M:%S")
                 .unwrap();
         assert_eq!(super::format_naive_datetime(&value), "2026-01-01T00:00:00");
+    }
+
+    #[test]
+    fn error_message_uses_envelope_message_and_errors() {
+        let body = r#"{"code":"400","message":"bad request","status":"failed","datetime":"2026-01-01T00:00:00Z","errors":["x"]}"#;
+        let message = super::error_message_from_body(400, body);
+        assert!(message.starts_with("bad request"));
+        assert!(message.contains("x"));
+    }
+
+    #[test]
+    fn error_message_falls_back_to_body_or_status() {
+        assert_eq!(super::error_message_from_body(500, "plain"), "plain");
+        assert_eq!(super::error_message_from_body(500, ""), "HTTP 500");
     }
 }
