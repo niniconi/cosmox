@@ -86,6 +86,28 @@ paths:
       operationId: systemLog
       security:
         - ApiKeyAuth: []
+      parameters:
+        - name: file
+          in: query
+          description: Log date (`YYYY-MM-DD`) or full file name; defaults to today.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: Maximum number of records (1..=1000); omitted means no limit.
+          schema:
+            type: integer
+        - name: level
+          in: query
+          description: Only return records of this severity.
+          schema:
+            type: string
+            enum: [TRACE, DEBUG, INFO, WARN, ERROR]
+        - name: keyword
+          in: query
+          description: Only return records containing this substring.
+          schema:
+            type: string
       responses:
         "200":
           description: System log content
@@ -93,6 +115,23 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Message_LogResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/system/log/files:
+    get:
+      tags: [System]
+      summary: List system log files
+      operationId: systemLogFiles
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: Log file list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_LogFileInfoArray"
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -175,6 +214,10 @@ paths:
                 $ref: "#/components/schemas/Message_UserResp"
         "409":
           description: Conflict (username taken, etc.)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Error"
 
   /api/user/{uid}:
     get:
@@ -202,6 +245,91 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/user/devices:
+    get:
+      tags: [User]
+      summary: Query device sessions
+      operationId: userQueryDevices
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: uid
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Device sessions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_DeviceSessionArray"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/user/devices/{did}/logout:
+    post:
+      tags: [User]
+      summary: Log out a device session
+      operationId: userLogoutDevice
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: did
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Device logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Empty"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/user/{uid}/logout:
+    post:
+      tags: [User]
+      summary: Log out all sessions of a user
+      operationId: userLogout
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: User logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Empty"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
   /api/user/query:
     get:
       tags: [User]
@@ -222,6 +350,20 @@ paths:
           in: query
           schema:
             type: string
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            format: int64
       responses:
         "200":
           description: List of users
@@ -303,8 +445,12 @@ paths:
             schema:
               $ref: "#/components/schemas/UserRoleAddRequest"
       responses:
-        "501":
-          description: Not implemented
+        "200":
+          description: Role added to user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Empty"
 
   # ──────────────── ACL ────────────────
   /api/user/acl/role/add:
@@ -428,16 +574,39 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
-  /api/user/acl/query:
+  /api/user/acl/query/role:
     get:
       tags: [ACL]
-      summary: Query roles and permissions (not implemented)
-      operationId: aclQuery
+      summary: Query roles
+      operationId: aclQueryRole
       security:
         - ApiKeyAuth: []
       responses:
-        "501":
-          description: Not implemented
+        "200":
+          description: Role list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_RoleArray"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/user/acl/query/permission:
+    get:
+      tags: [ACL]
+      summary: Query permissions
+      operationId: aclQueryPermission
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: Permission list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_PermissionArray"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
   # ──────────────── Library ────────────────
   /api/library/{lid}:
@@ -474,6 +643,10 @@ paths:
       security:
         - ApiKeyAuth: []
       parameters:
+        - name: sort_by
+          in: query
+          schema:
+            type: string
         - name: page
           in: query
           schema:
@@ -516,6 +689,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           description: Name conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Error"
 
   /api/library/{lid}/modify:
     post:
@@ -683,6 +860,25 @@ paths:
           schema:
             type: integer
             format: int64
+        - name: level
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: min_level
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: max_level
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: sort_by
+          in: query
+          schema:
+            type: string
         - name: page
           in: query
           required: false
@@ -720,6 +916,10 @@ paths:
       responses:
         "501":
           description: Not implemented
+          content:
+            text/plain:
+              schema:
+                type: string
 
   /api/resource/{rid}/tag/add:
     post:
@@ -791,6 +991,10 @@ paths:
           schema:
             type: integer
             format: int64
+        - name: sort_by
+          in: query
+          schema:
+            type: string
         - name: page
           in: query
           schema:
@@ -918,6 +1122,18 @@ paths:
           schema:
             type: integer
             format: int64
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: page_size
+          in: query
+          schema:
+            type: integer
       responses:
         "200":
           description: List of tag groups
@@ -967,12 +1183,20 @@ paths:
                 $ref: "#/components/schemas/Message_ScanTask"
         "400":
           description: Invalid task mode/scope combination
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
           description: A target library already has an active scan task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Error"
 
   /api/scanner/task/query:
     get:
@@ -1146,6 +1370,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "500":
           description: IO error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Error"
 
   /api/plugin/info:
     get:
@@ -1184,6 +1412,10 @@ paths:
         - name: plugin_type
           in: query
           description: Filter by builtin, external, or invalid plugin type.
+          schema:
+            type: string
+        - name: sort_by
+          in: query
           schema:
             type: string
         - name: page
@@ -1235,6 +1467,10 @@ paths:
                 $ref: "#/components/schemas/Message_Empty"
         "409":
           description: Plugin already installed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Error"
 
   /api/plugin/{plugin}/uninstall:
     post:
@@ -1258,8 +1494,16 @@ paths:
                 $ref: "#/components/schemas/Message_Empty"
         "400":
           description: Builtin plugins cannot be uninstalled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Error"
         "404":
           description: Plugin not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Error"
 
   /api/plugin/{plugin}/enable:
     post:
@@ -1325,6 +1569,10 @@ paths:
                 $ref: "#/components/schemas/Message_PluginHealth"
         "404":
           description: Plugin not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Error"
 
   /api/plugin/{plugin}/config:
     get:
@@ -1348,6 +1596,10 @@ paths:
                 $ref: "#/components/schemas/Message_PluginConfig"
         "404":
           description: Plugin not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Error"
     post:
       tags: [Plugin]
       summary: Update plugin configuration
@@ -1626,6 +1878,20 @@ paths:
           schema:
             type: string
             format: date-time
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            format: int64
       responses:
         "200":
           description: Search results (paginated)
@@ -1644,6 +1910,36 @@ paths:
       responses:
         "501":
           description: Not implemented
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /api/openapi.yaml:
+    get:
+      tags: [Docs]
+      summary: Get the OpenAPI YAML spec
+      operationId: openapiYaml
+      responses:
+        "200":
+          description: OpenAPI spec
+          content:
+            text/yaml:
+              schema:
+                type: string
+
+  /api/docs:
+    get:
+      tags: [Docs]
+      summary: Scalar API documentation UI
+      operationId: scalarDocs
+      responses:
+        "200":
+          description: HTML documentation page
+          content:
+            text/html:
+              schema:
+                type: string
 
 components:
   securitySchemes:
@@ -2107,6 +2403,10 @@ components:
             $ref: "#/components/schemas/MetadataNode"
         url:
           type: string
+        checksum:
+          type: array
+          items:
+            type: integer
         extend:
           type: object
           additionalProperties:
@@ -2133,13 +2433,24 @@ components:
           format: password
 
     UserLoginRequest:
-      type: object
-      properties:
-        username:
-          type: string
-        password:
-          type: string
-          format: password
+      oneOf:
+        - type: object
+          required: [username, password]
+          properties:
+            username:
+              type: string
+            password:
+              type: string
+              format: password
+        - type: object
+          required: [email, password]
+          properties:
+            email:
+              type: string
+              format: email
+            password:
+              type: string
+              format: password
 
     UserSignUpRequest:
       type: object
@@ -2481,7 +2792,7 @@ components:
 
     ResourceAddRequest:
       type: object
-      required: [name, lid]
+      required: [name, lid, level]
       properties:
         name:
           type: string
@@ -2490,6 +2801,9 @@ components:
         description:
           type: string
           nullable: true
+        level:
+          type: integer
+          format: int64
 
     TagGroup:
       type: object
