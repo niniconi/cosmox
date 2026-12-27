@@ -434,7 +434,7 @@ paths:
   /api/user/role/add:
     post:
       tags: [User]
-      summary: Add role for user (not implemented)
+      summary: Add role for user
       operationId: userAddRole
       security:
         - ApiKeyAuth: []
@@ -451,6 +451,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Message_Empty"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
   # ──────────────── ACL ────────────────
   /api/user/acl/role/add:
