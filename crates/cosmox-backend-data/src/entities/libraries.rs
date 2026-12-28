@@ -21,6 +21,10 @@ pub struct Model {
     pub library_paths: HasMany<super::library_paths::Entity>,
     #[sea_orm(has_many)]
     pub resources: HasMany<super::resources::Entity>,
+    #[sea_orm(has_many)]
+    pub scan_files: HasMany<super::scan_files::Entity>,
+    #[sea_orm(has_many)]
+    pub scan_runs: HasMany<super::scan_runs::Entity>,
     #[sea_orm(
         belongs_to,
         from = "type",

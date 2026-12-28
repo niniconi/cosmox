@@ -11,12 +11,14 @@ pub struct Model {
     pub rid: u64,
     pub name: Option<String>,
     pub description: Option<String>,
+    #[sea_orm(unique_key = "resources_lid_node_key_unique")]
     pub lid: Option<u64>,
     pub create_datetime: DateTime,
     pub last_update_datetime: DateTime,
     pub level: u64,
     pub cover: Option<u64>,
     pub parent_rid: Option<u64>,
+    #[sea_orm(unique_key = "resources_lid_node_key_unique")]
     pub node_key: Option<String>,
     #[sea_orm(
         belongs_to,
@@ -28,6 +30,8 @@ pub struct Model {
     pub libraries: HasOne<super::libraries::Entity>,
     #[sea_orm(has_one)]
     pub metadata_indexes: HasOne<super::metadata_indexes::Entity>,
+    #[sea_orm(has_one)]
+    pub metadata_item_states: HasOne<super::metadata_item_states::Entity>,
     #[sea_orm(
         belongs_to,
         from = "cover",

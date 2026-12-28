@@ -325,7 +325,7 @@ async fn scan_files_reconcile_tracks_presence() {
         .await
         .expect("query scan_files");
     assert_eq!(rows.len(), 2);
-    assert!(rows.iter().all(|r| r.present));
+    assert!(rows.iter().all(|r| r.present != 0));
 
     let a2 = ScanFileObservation::from_url("file:///a.mkv", 150, 30);
     scan_state_service::reconcile_scan_files_db(&ctx.db, lid, 2, &[a2])
@@ -337,10 +337,10 @@ async fn scan_files_reconcile_tracks_presence() {
         .all(&ctx.db)
         .await
         .expect("query scan_files 2");
-    let present: Vec<_> = rows.iter().filter(|r| r.present).collect();
+    let present: Vec<_> = rows.iter().filter(|r| r.present != 0).collect();
     assert_eq!(present.len(), 1);
     assert_eq!(present[0].size, 150);
-    let absent: Vec<_> = rows.iter().filter(|r| !r.present).collect();
+    let absent: Vec<_> = rows.iter().filter(|r| r.present == 0).collect();
     assert_eq!(absent.len(), 1);
     assert_eq!(absent[0].last_seen_scan_id, 2);
 }

@@ -258,7 +258,7 @@ pub async fn reconcile_scan_files_db(
             let mut model: scan_files::ActiveModel = row.into();
             model.size = Set(obs.size);
             model.modified_at = Set(obs.modified_at);
-            model.present = Set(true);
+            model.present = Set(1);
             model.last_seen_scan_id = Set(scan_id);
             model.update(db).await?;
         } else {
@@ -267,7 +267,7 @@ pub async fn reconcile_scan_files_db(
                 url_hash: Set(obs.url_hash.clone()),
                 size: Set(obs.size),
                 modified_at: Set(obs.modified_at),
-                present: Set(true),
+                present: Set(1),
                 last_seen_scan_id: Set(scan_id),
                 ..Default::default()
             }
@@ -279,9 +279,9 @@ pub async fn reconcile_scan_files_db(
     // Only mark files not seen this run as not present; never delete rows here so
     // callers can keep an audit trail.
     for (_, row) in by_hash {
-        if !seen.contains(&row.url_hash) && row.present {
+        if !seen.contains(&row.url_hash) && row.present != 0 {
             let mut model: scan_files::ActiveModel = row.into();
-            model.present = Set(false);
+            model.present = Set(0);
             model.last_seen_scan_id = Set(scan_id);
             model.update(db).await?;
         }

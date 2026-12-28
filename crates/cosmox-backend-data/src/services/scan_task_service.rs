@@ -225,7 +225,7 @@ fn task_dto(
         id: task.id,
         mode: mode_from_task(&task)?,
         scope: scope_from_task(&task)?,
-        force: task.force,
+        force: task.force != 0,
         ttl_secs: task.ttl_secs,
         status: task.status,
         stage: task.stage,
@@ -236,7 +236,7 @@ fn task_dto(
         unchanged_count: task.unchanged_count,
         removed_count: task.removed_count,
         scraped_count: task.scraped_count,
-        cancel_requested: task.cancel_requested,
+        cancel_requested: task.cancel_requested != 0,
         started_at: task.started_at,
         finished_at: task.finished_at,
         last_error: task.last_error,
@@ -283,11 +283,11 @@ pub async fn create_task_db(
     let task = scan_tasks::ActiveModel {
         mode: Set(request.mode.as_str().to_string()),
         scope_json: Set(scope_json),
-        force: Set(request.force),
+        force: Set(request.force as i8),
         ttl_secs: Set(request.ttl_secs),
         status: Set(run_status::QUEUED.to_string()),
         stage: Set("queued".to_string()),
-        cancel_requested: Set(false),
+        cancel_requested: Set(0),
         started_at: Set(None),
         ..Default::default()
     }
@@ -626,7 +626,7 @@ pub async fn is_cancel_requested_db<C: sea_orm::ConnectionTrait>(
     Ok(scan_tasks::Entity::find_by_id(task_id)
         .one(db)
         .await?
-        .map(|task| task.cancel_requested)
+        .map(|task| task.cancel_requested != 0)
         .unwrap_or(false))
 }
 
@@ -740,7 +740,7 @@ mod tests {
             id: 1,
             mode: "scan".into(),
             scope_json: "{not-json".into(),
-            force: false,
+            force: 0,
             ttl_secs: None,
             status: run_status::QUEUED.into(),
             stage: "queued".into(),
@@ -751,7 +751,7 @@ mod tests {
             unchanged_count: 0,
             removed_count: 0,
             scraped_count: 0,
-            cancel_requested: false,
+            cancel_requested: 0,
             started_at: None,
             finished_at: None,
             last_error: None,
