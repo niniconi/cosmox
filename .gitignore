@@ -3,6 +3,7 @@ target/
 
 # test
 /test/
+/crates/cosmox-backend-data/test/
 
 # Built/shipped UI assets are not committed, but keep the empty dir
 # (a `.gitkeep` inside `static/` is tracked on purpose).
