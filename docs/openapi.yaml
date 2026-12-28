@@ -2355,7 +2355,7 @@ components:
       properties:
         tid:
           type: integer
-        name:
+        text:
           type: string
         tgid:
           type: integer
@@ -2451,10 +2451,10 @@ components:
     PushResponse:
       type: object
       properties:
-        id:
+        pmid:
           type: integer
-        path:
-          type: string
+        uploaded_size:
+          type: integer
 
     # ─── Request Bodies ───
     InitializeConfig:
@@ -2856,7 +2856,7 @@ components:
       properties:
         tgid:
           type: integer
-        name:
+        text:
           type: string
         create_datetime:
           type: string
