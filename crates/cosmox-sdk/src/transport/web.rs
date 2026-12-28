@@ -294,6 +294,39 @@ fn format_naive_datetime(value: &NaiveDateTime) -> String {
     value.to_string().replace(' ', "T")
 }
 
+fn build_search_query(params: &SearchRequest) -> String {
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    query.append_pair("keyword", &params.keyword);
+    if let Some(tags) = &params.tags {
+        for tag in tags {
+            query.append_pair("tags", tag);
+        }
+    }
+    if let Some(lid) = params.lid {
+        query.append_pair("lid", &lid.to_string());
+    }
+    if let Some(value) = &params.before_create_datetime {
+        query.append_pair("before_create_datetime", &format_naive_datetime(value));
+    }
+    if let Some(value) = &params.after_create_datetime {
+        query.append_pair("after_create_datetime", &format_naive_datetime(value));
+    }
+    if let Some(value) = &params.before_last_update_datetime {
+        query.append_pair("before_last_update_datetime", &format_naive_datetime(value));
+    }
+    if let Some(value) = &params.after_last_update_datetime {
+        query.append_pair("after_last_update_datetime", &format_naive_datetime(value));
+    }
+    if let Some(sort) = &params.sort {
+        query.append_pair("sort_by", sort);
+    }
+    if let Some(page) = params.page {
+        query.append_pair("page", &page.to_string());
+    }
+    query.append_pair("page_size", &params.page_size.to_string());
+    query.finish()
+}
+
 fn build_page_query<T: serde::Serialize>(params: &T) -> String {
     let mut pairs: Vec<String> = Vec::new();
     if let Ok(serde_json::Value::Object(map)) = serde_json::to_value(params) {
@@ -755,46 +788,7 @@ impl Api for HttpApi {
 
     fn search(&self, params: SearchRequest) -> ApiFuture<'_, Vec<Resource>> {
         Box::pin(async move {
-            let mut parts: Vec<String> = Vec::new();
-            parts.push(format!("keyword={}", params.keyword));
-            if let Some(t) = &params.tags {
-                parts.push(format!("tags={}", t.join(",")));
-            }
-            if let Some(l) = params.lid {
-                parts.push(format!("lid={l}"));
-            }
-            if let Some(d) = &params.before_create_datetime {
-                parts.push(format!(
-                    "before_create_datetime={}",
-                    format_naive_datetime(d)
-                ));
-            }
-            if let Some(d) = &params.after_create_datetime {
-                parts.push(format!(
-                    "after_create_datetime={}",
-                    format_naive_datetime(d)
-                ));
-            }
-            if let Some(d) = &params.before_last_update_datetime {
-                parts.push(format!(
-                    "before_last_update_datetime={}",
-                    format_naive_datetime(d)
-                ));
-            }
-            if let Some(d) = &params.after_last_update_datetime {
-                parts.push(format!(
-                    "after_last_update_datetime={}",
-                    format_naive_datetime(d)
-                ));
-            }
-            if let Some(s) = &params.sort {
-                parts.push(format!("sort_by={s}"));
-            }
-            if let Some(p) = params.page {
-                parts.push(format!("page={p}"));
-            }
-            parts.push(format!("page_size={}", params.page_size));
-            let qs = parts.join("&");
+            let qs = build_search_query(&params);
             self.get(&format!("/search?{qs}")).await
         })
     }
@@ -917,5 +911,25 @@ mod tests {
     fn error_message_falls_back_to_body_or_status() {
         assert_eq!(super::error_message_from_body(500, "plain"), "plain");
         assert_eq!(super::error_message_from_body(500, ""), "HTTP 500");
+    }
+
+    #[test]
+    fn search_query_encodes_repeated_tags() {
+        let params = crate::types::SearchRequest {
+            keyword: "a b".to_string(),
+            tags: Some(vec!["x y".to_string(), "z".to_string()]),
+            lid: Some(7),
+            before_create_datetime: None,
+            after_create_datetime: None,
+            before_last_update_datetime: None,
+            after_last_update_datetime: None,
+            sort: Some("rid".to_string()),
+            page: Some(2),
+            page_size: 40,
+        };
+        assert_eq!(
+            super::build_search_query(&params),
+            "keyword=a+b&tags=x+y&tags=z&lid=7&sort_by=rid&page=2&page_size=40"
+        );
     }
 }

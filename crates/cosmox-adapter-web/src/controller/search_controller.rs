@@ -26,3 +26,15 @@ pub async fn search(
 ) -> impl Responder {
     into_message!(api::search::search(&mut ctx.into_inner(), params.into_inner()).await)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeated_tags_parse_into_vec() {
+        let params: SearchRequest =
+            serde_qs::from_str("keyword=x&tags=a&tags=b").expect("parse search query");
+        assert_eq!(params.tags, Some(vec!["a".to_string(), "b".to_string()]));
+    }
+}
