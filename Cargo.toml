@@ -91,6 +91,7 @@ cosmox-plugin-manager = { path = "crates/cosmox-plugin-manager" }
 cosmox-plugin-packager = { path = "crates/cosmox-plugin-packager" }
 cosmox-scanner = { path = "crates/cosmox-scanner" }
 cosmox-sdk = { path = "crates/cosmox-sdk" }
+cosmox-sdui = { path = "crates/cosmox-sdui" }
 criterion = "0.8.2"
 ffmpeg-next = "8.1.0"
 ffmpeg-sys-next = "8.1.0"

@@ -58,6 +58,7 @@ COPY crates/cosmox-plugin-packager/Cargo.toml crates/cosmox-plugin-packager/
 COPY crates/cosmox-python/Cargo.toml          crates/cosmox-python/
 COPY crates/cosmox-scanner/Cargo.toml         crates/cosmox-scanner/
 COPY crates/cosmox-sdk/Cargo.toml             crates/cosmox-sdk/
+COPY crates/cosmox-sdui/Cargo.toml            crates/cosmox-sdui/
 COPY crates/cosmox-template/Cargo.toml        crates/cosmox-template/
 COPY crates/migration/Cargo.toml              crates/migration/
 
@@ -79,6 +80,7 @@ RUN mkdir -p src \
     crates/cosmox-python/src \
     crates/cosmox-scanner/src \
     crates/cosmox-sdk/src \
+    crates/cosmox-sdui/src \
     crates/cosmox-template/src \
     crates/migration/src \
    && echo 'fn main() {}' > src/main.rs \

@@ -161,7 +161,11 @@ pub fn server(
                             .service(metadata_controller::query_by_id)
                             .service(metadata_controller::get),
                     )
-                    .service(web::scope("/ui").service(ui_controller::get_core))
+                    .service(
+                        web::scope("/ui")
+                            .service(ui_controller::get_core)
+                            .service(ui_controller::get_contributions),
+                    )
                     .service(docs_controller::openapi_yaml)
                     .service(docs_controller::scalar_docs),
             )

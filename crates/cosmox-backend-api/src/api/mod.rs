@@ -117,6 +117,9 @@ pub enum Endpoint {
     },
     QueryLibrary,
     GetAllLibraryTypes,
+    QueryUiContributions {
+        slot: String,
+    },
 
     // Tag
     GetTag {

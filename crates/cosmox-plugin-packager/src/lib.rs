@@ -114,6 +114,7 @@ pub fn pack(
 
     let source_plugin_asset_dir = repo_dir.join("assets");
     let source_plugin_define_dir = repo_dir.join("defines");
+    let source_plugin_ui_dir = repo_dir.join("ui");
 
     let target_plugin_dir = PathBuf::from(dst_path.as_ref())
         .join(profile)
@@ -122,6 +123,7 @@ pub fn pack(
     let target_plugin_wasm_dir = target_plugin_build_dir.join("wasm");
     let target_plugin_define_dir = target_plugin_build_dir.join("defines");
     let target_plugin_asset_dir = target_plugin_build_dir.join("assets");
+    let target_plugin_ui_dir = target_plugin_build_dir.join("ui");
 
     // Generated plugin package file name
     let archive_filename = format!("{}-{}.tar.gz", repo_name, plugin_version);
@@ -179,6 +181,7 @@ pub fn pack(
     log::info!("▶ Copying static files...");
     copy_dir(&source_plugin_define_dir, &target_plugin_define_dir)?;
     copy_dir(&source_plugin_asset_dir, &target_plugin_asset_dir)?;
+    copy_dir(&source_plugin_ui_dir, &target_plugin_ui_dir)?;
     log::info!("✅ All static files copied.");
 
     // Task 4: Package into a .tar.gz file

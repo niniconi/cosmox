@@ -13,6 +13,16 @@ use cosmox_configuration::Configuration;
 
 use crate::{Context, api::Endpoint};
 
+fn required_permission_for_ui_slot(slot: &str) -> Option<&'static str> {
+    match slot {
+        "library.view.header"
+        | "library.view.toolbar"
+        | "library.view.content"
+        | "library.view.footer" => Some("Library.View"),
+        _ => None,
+    }
+}
+
 fn check_permissions(
     endpoint: Endpoint,
     permissions: &[Permission],
@@ -103,6 +113,20 @@ fn check_permissions(
         Endpoint::ModifyLibrary { .. } => perm_iter.any(|x| x.name == "Library.Modify"),
         Endpoint::GetLibrary { .. } | Endpoint::QueryLibrary | Endpoint::GetAllLibraryTypes => {
             perm_iter.any(|x| x.name == "Library.View")
+        }
+        Endpoint::QueryUiContributions { slot } => {
+            if !cosmox_sdui::validate_slot(&slot) {
+                // Unknown slots are rejected by the service with 400. Do not
+                // turn that validation error into a misleading 403 here.
+                true
+            } else {
+                match required_permission_for_ui_slot(&slot) {
+                    Some(permission) => perm_iter.any(|x| x.name == permission),
+                    // A registered slot without a permission mapping is a
+                    // server configuration error; fail closed.
+                    None => false,
+                }
+            }
         }
 
         Endpoint::AddScanTask | Endpoint::CancelScanTask { .. } => {
@@ -330,5 +354,44 @@ mod tests {
             None,
             None
         ));
+    }
+
+    #[test]
+    fn query_ui_contributions_uses_slot_permission() {
+        let endpoint = Endpoint::QueryUiContributions {
+            slot: "library.view.content".to_string(),
+        };
+        assert!(!check_permissions(endpoint.clone(), &[], None, None));
+        assert!(!check_permissions(
+            endpoint.clone(),
+            &[permission("Plugin.Manage")],
+            None,
+            None
+        ));
+        assert!(check_permissions(
+            endpoint,
+            &[permission("Library.View")],
+            None,
+            None
+        ));
+    }
+
+    #[test]
+    fn every_ui_slot_has_permission_mapping() {
+        for definition in cosmox_sdui::LIBRARY_VIEW_SLOTS {
+            assert!(
+                required_permission_for_ui_slot(definition.id).is_some(),
+                "missing permission mapping for {}",
+                definition.id
+            );
+        }
+    }
+
+    #[test]
+    fn unknown_ui_slot_is_left_to_service_validation() {
+        let endpoint = Endpoint::QueryUiContributions {
+            slot: "library.view.unknown".to_string(),
+        };
+        assert!(check_permissions(endpoint, &[], None, None));
     }
 }

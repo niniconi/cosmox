@@ -1633,10 +1633,12 @@ dependencies = [
  "cosmox-macros",
  "cosmox-plugin-manager",
  "cosmox-scanner",
+ "cosmox-sdui",
  "futures-util",
  "log",
  "reqwest",
  "serde",
+ "serde_json",
  "thiserror 2.0.18",
  "tokio",
  "url",
@@ -1793,12 +1795,21 @@ version = "0.0.1"
 dependencies = [
  "chrono",
  "cosmox-api",
+ "cosmox-sdui",
  "reqwest",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "cosmox-sdui"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

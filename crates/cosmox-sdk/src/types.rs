@@ -4,6 +4,7 @@ use url::Url;
 
 pub use cosmox_api::extend::{ExtendError, MetadataExtend};
 pub use cosmox_api::metadata::{Metadata, MetadataType};
+pub use cosmox_sdui::{UiAction, UiContributionDocument, UiDocument, UiNode, UiValue};
 
 // -- API Envelope --
 

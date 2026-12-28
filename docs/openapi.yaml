@@ -1951,6 +1951,41 @@ paths:
               schema:
                 type: string
 
+  /api/ui/contributions:
+    get:
+      tags: [UI]
+      summary: Get enabled plugin SDUI contributions for a host slot
+      operationId: uiGetContributions
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: slot
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: SDUI contributions for the slot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_UiContributionDocumentArray"
+        "400":
+          description: Unknown slot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Missing Library.View permission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message_Error"
+
   /api/openapi.yaml:
     get:
       tags: [Docs]
@@ -2677,6 +2712,93 @@ components:
           nullable: true
 
     # ─── Additional Schemas (aligned with SDK) ───
+
+    UiValue:
+      oneOf:
+        - type: object
+          required: [bind]
+          properties:
+            bind:
+              type: string
+        - description: Literal JSON value
+
+    UiAction:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [open_resource, change_page, refresh, open_external_url, invoke_command]
+        rid:
+          $ref: "#/components/schemas/UiValue"
+        page:
+          $ref: "#/components/schemas/UiValue"
+        url:
+          $ref: "#/components/schemas/UiValue"
+        command:
+          type: string
+        args:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/UiValue"
+
+    UiNode:
+      type: object
+      required: [type]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        props:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/UiValue"
+        children:
+          type: array
+          items:
+            $ref: "#/components/schemas/UiNode"
+        template:
+          $ref: "#/components/schemas/UiNode"
+        on:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/UiAction"
+
+    UiDocument:
+      type: object
+      required: [schema_version, root]
+      properties:
+        schema_version:
+          type: integer
+        root:
+          $ref: "#/components/schemas/UiNode"
+
+    UiContributionDocument:
+      type: object
+      required: [plugin, id, slot, priority, document]
+      properties:
+        plugin:
+          type: string
+        id:
+          type: string
+        slot:
+          type: string
+        priority:
+          type: integer
+        document:
+          $ref: "#/components/schemas/UiDocument"
+
+    Message_UiContributionDocumentArray:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/MessageEnvelope"
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: "#/components/schemas/UiContributionDocument"
 
     Message_Integer:
       type: object
