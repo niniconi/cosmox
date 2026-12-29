@@ -37,17 +37,18 @@ pub struct UiDocument {
 }
 
 impl UiDocument {
-    pub fn v1(root: UiNode) -> Self {
+    pub fn v1(root: impl Into<UiNode>) -> Self {
         Self {
             schema_version: SCHEMA_VERSION,
-            root,
+            root: root.into(),
         }
     }
 }
 
 /// One node in the generic component tree.
 ///
-/// `template` is used by list-like components (`grid`) for the per-item node.
+/// `template` is used by list-like components (`grid`, `list`) for the
+/// per-item node.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UiNode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -81,6 +82,17 @@ impl UiValue {
 
     pub fn literal(value: impl Into<JsonValue>) -> Self {
         Self::Literal(value.into())
+    }
+
+    pub fn to_json_value(&self) -> JsonValue {
+        match self {
+            Self::Literal(value) => value.clone(),
+            Self::Bind(pointer) => {
+                let mut map = serde_json::Map::new();
+                map.insert("bind".to_owned(), JsonValue::String(pointer.clone()));
+                JsonValue::Object(map)
+            }
+        }
     }
 }
 
@@ -151,6 +163,40 @@ impl From<u64> for UiValue {
 impl From<f64> for UiValue {
     fn from(value: f64) -> Self {
         Self::Literal(JsonValue::from(value))
+    }
+}
+
+impl From<i32> for UiValue {
+    fn from(value: i32) -> Self {
+        Self::Literal(JsonValue::from(value))
+    }
+}
+
+impl From<u32> for UiValue {
+    fn from(value: u32) -> Self {
+        Self::Literal(JsonValue::from(value))
+    }
+}
+
+impl From<f32> for UiValue {
+    fn from(value: f32) -> Self {
+        Self::Literal(JsonValue::from(f64::from(value)))
+    }
+}
+
+impl From<[f64; 2]> for UiValue {
+    fn from(value: [f64; 2]) -> Self {
+        Self::Literal(JsonValue::Array(
+            value.into_iter().map(JsonValue::from).collect(),
+        ))
+    }
+}
+
+impl From<[f64; 4]> for UiValue {
+    fn from(value: [f64; 4]) -> Self {
+        Self::Literal(JsonValue::Array(
+            value.into_iter().map(JsonValue::from).collect(),
+        ))
     }
 }
 
