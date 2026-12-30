@@ -13,6 +13,7 @@ use super::{insert_opt, on_map};
 pub struct Grid {
     items: UiValue,
     filter: BTreeMap<String, UiValue>,
+    sort: Option<UiValue>,
     limit: Option<u32>,
     max_cross_axis_extent: Option<f64>,
     main_axis_extent: Option<f64>,
@@ -28,6 +29,7 @@ impl Grid {
         Self {
             items: items.into(),
             filter: BTreeMap::new(),
+            sort: None,
             limit: None,
             max_cross_axis_extent: None,
             main_axis_extent: None,
@@ -41,6 +43,11 @@ impl Grid {
 
     pub fn filter(mut self, key: impl Into<String>, value: impl Into<UiValue>) -> Self {
         self.filter.insert(key.into(), value.into());
+        self
+    }
+
+    pub fn sort(mut self, sort: impl Into<UiValue>) -> Self {
+        self.sort = Some(sort.into());
         self
     }
 
@@ -99,6 +106,7 @@ impl From<Grid> for UiNode {
                 UiValue::Literal(JsonValue::Object(filter)),
             );
         }
+        insert_opt(&mut props, "sort", grid.sort);
         insert_opt(&mut props, "limit", grid.limit);
         insert_opt(
             &mut props,
@@ -126,6 +134,7 @@ impl From<Grid> for UiNode {
 pub struct List {
     items: UiValue,
     filter: BTreeMap<String, UiValue>,
+    sort: Option<UiValue>,
     limit: Option<u32>,
     spacing: Option<UiValue>,
     padding: Option<UiValue>,
@@ -138,6 +147,7 @@ impl List {
         Self {
             items: items.into(),
             filter: BTreeMap::new(),
+            sort: None,
             limit: None,
             spacing: None,
             padding: None,
@@ -148,6 +158,11 @@ impl List {
 
     pub fn filter(mut self, key: impl Into<String>, value: impl Into<UiValue>) -> Self {
         self.filter.insert(key.into(), value.into());
+        self
+    }
+
+    pub fn sort(mut self, sort: impl Into<UiValue>) -> Self {
+        self.sort = Some(sort.into());
         self
     }
 
@@ -191,6 +206,7 @@ impl From<List> for UiNode {
                 UiValue::Literal(JsonValue::Object(filter)),
             );
         }
+        insert_opt(&mut props, "sort", list.sort);
         insert_opt(&mut props, "limit", list.limit);
         insert_opt(&mut props, "spacing", list.spacing);
         insert_opt(&mut props, "padding", list.padding);

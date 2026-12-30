@@ -83,12 +83,33 @@ fn all_typed_components_validate() {
         Stack::new()
             .child(Section::new().title("Section").child(Text::new("Text")))
             .child(Column::new().child(Row::new().child(Divider::new())))
+            .child(
+                Section::new()
+                    .title("Clickable")
+                    .child(Text::new("body"))
+                    .on_tap(refresh()),
+            )
+            .child(
+                Tabs::new(["One", "Two"])
+                    .child(Text::new("one"))
+                    .child(Text::new("two")),
+            )
             .child(Markdown::new("**markdown**"))
             .child(Badge::new("badge"))
             .child(Image::new(bind("/item/cover")).fit(ImageFit::Cover))
             .child(Card::new("card").on_tap(open_resource(1)))
             .child(Grid::new(bind("/context/all_resources")).template(Card::new("item")))
-            .child(List::new(bind("/context/all_resources")).template(ListTile::new("item")))
+            .child(
+                List::new(bind("/context/all_resources"))
+                    .sort(literal(json!([
+                        {
+                            "path": "extend/rank",
+                            "order": "asc",
+                            "type": "number"
+                        }
+                    ])))
+                    .template(ListTile::new("item")),
+            )
             .child(Pagination::new(1).total(2).on_change(change_page(1)))
             .child(
                 AlphabetIndex::new(["A"])
@@ -119,6 +140,7 @@ fn every_known_component_has_a_typed_builder() {
         Column::new().into(),
         Row::new().into(),
         Stack::new().into(),
+        Tabs::new(["Tab"]).child(Text::new("content")).into(),
         Divider::new().into(),
         Text::new("text").into(),
         Markdown::new("markdown").into(),

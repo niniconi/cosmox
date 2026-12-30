@@ -12,6 +12,7 @@ pub const KNOWN_COMPONENTS: &[&str] = &[
     "column",
     "row",
     "stack",
+    "tabs",
     "divider",
     "text",
     "markdown",

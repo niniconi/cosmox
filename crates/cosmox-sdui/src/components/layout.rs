@@ -1,11 +1,13 @@
 use std::collections::BTreeMap;
 
+use serde_json::Value as JsonValue;
+
 use crate::{
     authoring::{CrossAxisAlignment, MainAxisAlignment},
-    protocol::{UiNode, UiValue},
+    protocol::{UiAction, UiNode, UiValue},
 };
 
-use super::insert_opt;
+use super::{insert_opt, on_map};
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Section {
@@ -13,6 +15,7 @@ pub struct Section {
     subtitle: Option<UiValue>,
     spacing: Option<UiValue>,
     padding: Option<UiValue>,
+    on_tap: Option<UiAction>,
     children: Vec<UiNode>,
 }
 
@@ -38,6 +41,11 @@ impl Section {
 
     pub fn padding(mut self, padding: impl Into<UiValue>) -> Self {
         self.padding = Some(padding.into());
+        self
+    }
+
+    pub fn on_tap(mut self, action: UiAction) -> Self {
+        self.on_tap = Some(action);
         self
     }
 
@@ -70,7 +78,7 @@ impl From<Section> for UiNode {
             props,
             children: section.children,
             template: None,
-            on: BTreeMap::new(),
+            on: on_map("tap", section.on_tap),
         }
     }
 }
@@ -251,6 +259,56 @@ impl From<Stack> for UiNode {
             kind: "stack".to_owned(),
             props: BTreeMap::new(),
             children: stack.children,
+            template: None,
+            on: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Tabs {
+    labels: Vec<UiValue>,
+    children: Vec<UiNode>,
+}
+
+impl Tabs {
+    pub fn new<I, L>(labels: I) -> Self
+    where
+        I: IntoIterator<Item = L>,
+        L: Into<UiValue>,
+    {
+        Self {
+            labels: labels.into_iter().map(Into::into).collect(),
+            children: Vec::new(),
+        }
+    }
+
+    pub fn child(mut self, child: impl Into<UiNode>) -> Self {
+        self.children.push(child.into());
+        self
+    }
+
+    pub fn children<I, C>(mut self, children: I) -> Self
+    where
+        I: IntoIterator<Item = C>,
+        C: Into<UiNode>,
+    {
+        self.children.extend(children.into_iter().map(Into::into));
+        self
+    }
+}
+
+impl From<Tabs> for UiNode {
+    fn from(tabs: Tabs) -> Self {
+        let labels = JsonValue::Array(tabs.labels.iter().map(UiValue::to_json_value).collect());
+        let mut props = BTreeMap::new();
+        props.insert("labels".to_owned(), UiValue::Literal(labels));
+
+        UiNode {
+            id: None,
+            kind: "tabs".to_owned(),
+            props,
+            children: tabs.children,
             template: None,
             on: BTreeMap::new(),
         }
