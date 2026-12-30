@@ -70,6 +70,15 @@ fn library_view_slots_are_declared() {
 }
 
 #[test]
+fn resource_detail_slots_are_declared() {
+    assert!(validate_slot("resource.detail.header"));
+    assert!(validate_slot("resource.detail.content"));
+    assert!(!validate_slot("resource.detail.unknown"));
+    assert_eq!(resource_detail_slot_ids().count(), 2);
+    assert_eq!(all_slots().count(), 6);
+}
+
+#[test]
 fn invalid_binding_is_rejected() {
     let document = UiDocument::v1(UiNode {
         id: None,

@@ -1969,6 +1969,8 @@ paths:
               - library.view.toolbar
               - library.view.content
               - library.view.footer
+              - resource.detail.header
+              - resource.detail.content
       responses:
         "200":
           description: SDUI contributions for the slot
@@ -1985,7 +1987,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Missing Library.View permission
+          description: Missing the permission required by the requested slot
           content:
             application/json:
               schema:

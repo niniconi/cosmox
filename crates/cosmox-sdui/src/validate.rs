@@ -1,5 +1,5 @@
 use crate::protocol::{KNOWN_COMPONENTS, UiAction, UiDocument, UiNode, UiValue};
-use crate::slots::LIBRARY_VIEW_SLOTS;
+use crate::slots::all_slots;
 
 const ALLOWED_TRIGGERS: &[&str] = &["tap", "change", "submit", "refresh"];
 
@@ -27,9 +27,7 @@ pub fn validate_document(document: &UiDocument) -> Result<(), Vec<ValidationErro
 }
 
 pub fn validate_slot(slot: &str) -> bool {
-    LIBRARY_VIEW_SLOTS
-        .iter()
-        .any(|definition| definition.id == slot)
+    all_slots().any(|definition| definition.id == slot)
 }
 
 fn validate_node(node: &UiNode, path: &str, errors: &mut Vec<ValidationError>) {

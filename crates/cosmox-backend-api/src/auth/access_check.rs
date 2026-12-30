@@ -12,6 +12,7 @@ use cosmox_backend_data::{
 use cosmox_configuration::Configuration;
 use cosmox_sdui::{
     LIBRARY_VIEW_CONTENT, LIBRARY_VIEW_FOOTER, LIBRARY_VIEW_HEADER, LIBRARY_VIEW_TOOLBAR,
+    RESOURCE_DETAIL_CONTENT, RESOURCE_DETAIL_HEADER,
 };
 
 use crate::{Context, api::Endpoint};
@@ -21,6 +22,7 @@ fn required_permission_for_ui_slot(slot: &str) -> Option<&'static str> {
         LIBRARY_VIEW_HEADER | LIBRARY_VIEW_TOOLBAR | LIBRARY_VIEW_CONTENT | LIBRARY_VIEW_FOOTER => {
             Some("Library.View")
         }
+        RESOURCE_DETAIL_HEADER | RESOURCE_DETAIL_CONTENT => Some("Resource.View"),
         _ => None,
     }
 }
@@ -379,8 +381,28 @@ mod tests {
     }
 
     #[test]
+    fn query_resource_detail_contributions_uses_resource_permission() {
+        let endpoint = Endpoint::QueryUiContributions {
+            slot: "resource.detail.header".to_string(),
+        };
+        assert!(!check_permissions(endpoint.clone(), &[], None, None));
+        assert!(!check_permissions(
+            endpoint.clone(),
+            &[permission("Library.View")],
+            None,
+            None
+        ));
+        assert!(check_permissions(
+            endpoint,
+            &[permission("Resource.View")],
+            None,
+            None
+        ));
+    }
+
+    #[test]
     fn every_ui_slot_has_permission_mapping() {
-        for definition in cosmox_sdui::LIBRARY_VIEW_SLOTS {
+        for definition in cosmox_sdui::all_slots() {
             assert!(
                 required_permission_for_ui_slot(definition.id).is_some(),
                 "missing permission mapping for {}",
