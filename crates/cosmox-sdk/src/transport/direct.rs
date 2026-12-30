@@ -11,8 +11,8 @@ use crate::{
         RoleLinkPermissionAddRequest, ScanTask, ScanTaskAddRequest, ScanTaskQueryRequest,
         ScannerInfo, SearchRequest, SystemInfo, SystemLogRequest, SystemLogResponse, Tag,
         TagAddRequest, TagCatalogEntry, TagGroup, TagGroupAddRequest, TagGroupDeleteRequest,
-        TagGroupQueryRequest, TagQueryRequest, User, UserLogin, UserQueryRequest, UserResp,
-        UserRoleAddRequest, UserSignUp,
+        TagGroupQueryRequest, TagQueryRequest, UiContributionDocument, User, UserLogin,
+        UserQueryRequest, UserResp, UserRoleAddRequest, UserSignUp,
     },
 };
 
@@ -424,6 +424,14 @@ impl Api for DirectApi {
     }
 
     fn plugin_reload(&self, _name: String) -> ApiFuture<'_, ()> {
+        Box::pin(async {
+            Err(SdkError::Internal(
+                "Direct transport not implemented yet".into(),
+            ))
+        })
+    }
+
+    fn ui_contributions(&self, _slot: String) -> ApiFuture<'_, Vec<UiContributionDocument>> {
         Box::pin(async {
             Err(SdkError::Internal(
                 "Direct transport not implemented yet".into(),

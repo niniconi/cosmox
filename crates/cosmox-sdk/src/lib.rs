@@ -19,8 +19,9 @@ use crate::types::{
     ResourceQueryRequest, ResourcesRelatedTags, Role, RoleAddRequest, RoleLinkPermissionAddRequest,
     ScanTask, ScanTaskAddRequest, ScanTaskQueryRequest, ScannerInfo, SearchRequest, SystemInfo,
     SystemLogRequest, SystemLogResponse, Tag, TagAddRequest, TagCatalogEntry, TagGroup,
-    TagGroupAddRequest, TagGroupDeleteRequest, TagGroupQueryRequest, TagQueryRequest, User,
-    UserLogin, UserQueryRequest, UserResp, UserRoleAddRequest, UserSignUp,
+    TagGroupAddRequest, TagGroupDeleteRequest, TagGroupQueryRequest, TagQueryRequest,
+    UiContributionDocument, User, UserLogin, UserQueryRequest, UserResp, UserRoleAddRequest,
+    UserSignUp,
 };
 
 pub use error::SdkError;
@@ -132,6 +133,7 @@ pub trait Api {
     fn plugin_enable(&self, name: String) -> ApiFuture<'_, ()>;
     fn plugin_disable(&self, name: String) -> ApiFuture<'_, ()>;
     fn plugin_reload(&self, name: String) -> ApiFuture<'_, ()>;
+    fn ui_contributions(&self, slot: String) -> ApiFuture<'_, Vec<UiContributionDocument>>;
 
     fn scanner_task_add(&self, payload: ScanTaskAddRequest) -> ApiFuture<'_, ScanTask>;
     fn scanner_task_get(&self, id: u64) -> ApiFuture<'_, ScanTask>;

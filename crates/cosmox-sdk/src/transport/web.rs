@@ -18,8 +18,8 @@ use crate::{
         RoleLinkPermissionAddRequest, ScanTask, ScanTaskAddRequest, ScanTaskQueryRequest,
         ScannerInfo, SearchRequest, SystemInfo, SystemLogRequest, SystemLogResponse, Tag,
         TagAddRequest, TagCatalogEntry, TagGroup, TagGroupAddRequest, TagGroupDeleteRequest,
-        TagGroupQueryRequest, TagQueryRequest, User, UserLogin, UserQueryRequest, UserResp,
-        UserRoleAddRequest, UserSignUp,
+        TagGroupQueryRequest, TagQueryRequest, UiContributionDocument, User, UserLogin,
+        UserQueryRequest, UserResp, UserRoleAddRequest, UserSignUp,
     },
 };
 
@@ -324,6 +324,12 @@ fn build_search_query(params: &SearchRequest) -> String {
         query.append_pair("page", &page.to_string());
     }
     query.append_pair("page_size", &params.page_size.to_string());
+    query.finish()
+}
+
+fn build_ui_contributions_query(slot: &str) -> String {
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    query.append_pair("slot", slot);
     query.finish()
 }
 
@@ -729,6 +735,13 @@ impl Api for HttpApi {
         Box::pin(async move { self.post_path(&format!("/plugin/{name}/reload")).await })
     }
 
+    fn ui_contributions(&self, slot: String) -> ApiFuture<'_, Vec<UiContributionDocument>> {
+        Box::pin(async move {
+            let query = build_ui_contributions_query(&slot);
+            self.get(&format!("/ui/contributions?{query}")).await
+        })
+    }
+
     fn scanner_task_add(&self, payload: ScanTaskAddRequest) -> ApiFuture<'_, ScanTask> {
         Box::pin(async move { self.post("/scanner/task/add", &payload).await })
     }
@@ -911,6 +924,14 @@ mod tests {
     fn error_message_falls_back_to_body_or_status() {
         assert_eq!(super::error_message_from_body(500, "plain"), "plain");
         assert_eq!(super::error_message_from_body(500, ""), "HTTP 500");
+    }
+
+    #[test]
+    fn ui_contributions_query_encodes_slot() {
+        assert_eq!(
+            super::build_ui_contributions_query("library.view.content"),
+            "slot=library.view.content"
+        );
     }
 
     #[test]
