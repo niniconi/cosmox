@@ -1964,6 +1964,11 @@ paths:
           required: true
           schema:
             type: string
+            enum:
+              - library.view.header
+              - library.view.toolbar
+              - library.view.content
+              - library.view.footer
       responses:
         "200":
           description: SDUI contributions for the slot
