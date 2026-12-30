@@ -10,15 +10,17 @@ use cosmox_backend_data::{
     },
 };
 use cosmox_configuration::Configuration;
+use cosmox_sdui::{
+    LIBRARY_VIEW_CONTENT, LIBRARY_VIEW_FOOTER, LIBRARY_VIEW_HEADER, LIBRARY_VIEW_TOOLBAR,
+};
 
 use crate::{Context, api::Endpoint};
 
 fn required_permission_for_ui_slot(slot: &str) -> Option<&'static str> {
     match slot {
-        "library.view.header"
-        | "library.view.toolbar"
-        | "library.view.content"
-        | "library.view.footer" => Some("Library.View"),
+        LIBRARY_VIEW_HEADER | LIBRARY_VIEW_TOOLBAR | LIBRARY_VIEW_CONTENT | LIBRARY_VIEW_FOOTER => {
+            Some("Library.View")
+        }
         _ => None,
     }
 }
