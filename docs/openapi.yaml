@@ -8,8 +8,8 @@ info:
   contact:
     name: cosmox
 servers:
-  - url: http://localhost:8080
-    description: Local development server
+  - url: ..
+    description: Current server
 
 paths:
   # ──────────────── System ────────────────

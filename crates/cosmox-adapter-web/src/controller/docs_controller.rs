@@ -16,7 +16,12 @@ pub async fn openapi_yaml() -> impl Responder {
 /// Render Scalar API documentation UI
 #[get("/docs")]
 pub async fn scalar_docs() -> impl Responder {
-    let html = r#"<!DOCTYPE html>
+    HttpResponse::Ok()
+        .content_type("text/html; charset=utf-8")
+        .body(DOCS_HTML)
+}
+
+const DOCS_HTML: &str = r#"<!DOCTYPE html>
 <html>
 <head>
     <title>Cosmox API Documentation</title>
@@ -27,11 +32,31 @@ pub async fn scalar_docs() -> impl Responder {
     </style>
 </head>
 <body>
-    <script id="api-reference" data-url="/api/openapi.yaml"></script>
+    <script id="api-reference"></script>
+    <script>
+        const docsBase = new URL(
+            window.location.pathname.replace(/\/docs\/?$/, '/'),
+            window.location.origin,
+        );
+        const apiReference = document.getElementById('api-reference');
+        apiReference.dataset.url = new URL('openapi.yaml', docsBase).href;
+        apiReference.dataset.configuration = JSON.stringify({
+            servers: [{ url: new URL('../', docsBase).href }],
+        });
+    </script>
     <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
 </body>
 </html>"#;
-    HttpResponse::Ok()
-        .content_type("text/html; charset=utf-8")
-        .body(html)
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn docs_page_resolves_urls_from_current_location() {
+        assert!(DOCS_HTML.contains("window.location.pathname"));
+        assert!(DOCS_HTML.contains("new URL('openapi.yaml', docsBase)"));
+        assert!(DOCS_HTML.contains("new URL('../', docsBase)"));
+        assert!(!DOCS_HTML.contains("/api/openapi.yaml"));
+    }
 }
