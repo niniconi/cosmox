@@ -3,52 +3,55 @@ use serde_json::json;
 
 #[test]
 fn generic_document_roundtrips() {
-    let document = UiDocument::v1(UiNode {
-        id: None,
-        kind: "grid".to_owned(),
-        props: [
-            ("items".to_owned(), UiValue::bind("/context/resources")),
-            ("padding".to_owned(), UiValue::literal(16.0)),
-        ]
-        .into_iter()
-        .collect(),
-        children: vec![],
-        template: Some(Box::new(UiNode {
-            id: None,
-            kind: "card".to_owned(),
-            props: [
-                ("title".to_owned(), UiValue::bind("/item/name")),
-                ("cover".to_owned(), UiValue::bind("/item/cover")),
-            ]
-            .into_iter()
-            .collect(),
-            children: vec![],
-            template: None,
-            on: [(
-                "tap".to_owned(),
-                UiAction::OpenResource {
-                    rid: UiValue::bind("/item/rid"),
-                },
-            )]
-            .into_iter()
-            .collect(),
-        })),
-        on: Default::default(),
-    });
+    let document = UiDocument::v1(
+        Collection::new(bind("/context/resources")).template(
+            Item::new(bind("/item/name"))
+                .media(bind("/item/cover"))
+                .on_tap(open_resource(bind("/item/rid"))),
+        ),
+    );
 
     let value = serde_json::to_value(&document).unwrap();
-    assert_eq!(value["root"]["type"], "grid");
+    assert_eq!(value["root"]["type"], "collection");
     assert_eq!(
         value["root"]["props"]["items"],
-        json!({ "bind": "/context/resources" })
+        json!({ "$bind": "/context/resources" })
     );
-    assert_eq!(value["root"]["template"]["type"], "card");
+    assert_eq!(value["root"]["template"]["type"], "item");
     assert_eq!(
         value["root"]["template"]["on"]["tap"],
-        json!({ "action": "open_resource", "rid": { "bind": "/item/rid" } })
+        json!({ "action": "open_resource", "rid": { "$bind": "/item/rid" } })
     );
     let decoded: UiDocument = serde_json::from_value(value).unwrap();
     assert_eq!(decoded, document);
+}
+
+#[test]
+fn style_and_slots_roundtrip() {
+    let document = UiDocument::v1(
+        PageHeader::new(bind("/context/title"))
+            .media(bind("/context/cover"))
+            .subtitle(bind("/context/subtitle"))
+            .badge(bind("/context/rating"))
+            .style(UiStyle::new().height(320.0).blur(60.0)),
+    );
+
+    let value = serde_json::to_value(&document).unwrap();
+    assert_eq!(value["root"]["type"], "page_header");
+    assert_eq!(value["root"]["style"]["height"], 320.0);
+    assert_eq!(value["root"]["style"]["blur"], 60.0);
+    assert_eq!(value["root"]["slots"]["title"][0]["type"], "text");
+    let decoded: UiDocument = serde_json::from_value(value).unwrap();
+    assert_eq!(decoded, document);
+}
+
+#[test]
+fn literal_binding_shape_roundtrips() {
+    let value = UiValue::literal(json!({ "$bind": "literal" }));
+    let json = serde_json::to_value(&value).unwrap();
+    assert_eq!(json, json!({ "$literal": { "$bind": "literal" } }));
+    let decoded: UiValue = serde_json::from_value(json).unwrap();
+    assert_eq!(decoded, value);
 }
 
 #[test]
@@ -80,16 +83,7 @@ fn resource_detail_slots_are_declared() {
 
 #[test]
 fn invalid_binding_is_rejected() {
-    let document = UiDocument::v1(UiNode {
-        id: None,
-        kind: "text".to_owned(),
-        props: [("value".to_owned(), UiValue::bind("/secret/token"))]
-            .into_iter()
-            .collect(),
-        children: vec![],
-        template: None,
-        on: Default::default(),
-    });
+    let document = UiDocument::v1(Text::new(bind("/secret/token")));
     let errors = validate_document(&document).unwrap_err();
     assert!(
         errors

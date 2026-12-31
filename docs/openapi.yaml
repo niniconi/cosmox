@@ -2723,11 +2723,90 @@ components:
     UiValue:
       oneOf:
         - type: object
-          required: [bind]
+          required: ["$bind"]
           properties:
-            bind:
+            "$bind":
               type: string
+        - type: object
+          required: ["$literal"]
+          properties:
+            "$literal": {}
         - description: Literal JSON value
+
+    UiStyle:
+      type: object
+      properties:
+        width:
+          $ref: "#/components/schemas/UiValue"
+        height:
+          $ref: "#/components/schemas/UiValue"
+        min_width:
+          $ref: "#/components/schemas/UiValue"
+        max_width:
+          $ref: "#/components/schemas/UiValue"
+        min_height:
+          $ref: "#/components/schemas/UiValue"
+        max_height:
+          $ref: "#/components/schemas/UiValue"
+        flex:
+          $ref: "#/components/schemas/UiValue"
+        aspect_ratio:
+          $ref: "#/components/schemas/UiValue"
+        padding:
+          $ref: "#/components/schemas/UiValue"
+        margin:
+          $ref: "#/components/schemas/UiValue"
+        gap:
+          $ref: "#/components/schemas/UiValue"
+        justify:
+          type: string
+          enum: [start, center, end, space_between, space_around, space_evenly]
+        align:
+          type: string
+          enum: [start, center, end, stretch]
+        wrap:
+          type: boolean
+        background:
+          $ref: "#/components/schemas/UiValue"
+        border:
+          $ref: "#/components/schemas/UiValue"
+        radius:
+          $ref: "#/components/schemas/UiValue"
+        shadow:
+          $ref: "#/components/schemas/UiValue"
+        clip:
+          type: boolean
+        color:
+          $ref: "#/components/schemas/UiValue"
+        typography:
+          type: string
+          enum: [headline, title, subtitle, body, caption, label]
+        font_size:
+          $ref: "#/components/schemas/UiValue"
+        font_weight:
+          $ref: "#/components/schemas/UiValue"
+        line_height:
+          $ref: "#/components/schemas/UiValue"
+        text_align:
+          type: string
+          enum: [start, center, end, justify]
+        max_lines:
+          type: integer
+        overflow:
+          type: string
+          enum: [clip, ellipsis, visible, fade]
+        media_fit:
+          type: string
+          enum: [cover, contain, fill, fit_width, fit_height, none, scale_down]
+        media_shape:
+          type: string
+          enum: [rectangle, circle]
+        opacity:
+          $ref: "#/components/schemas/UiValue"
+        blur:
+          $ref: "#/components/schemas/UiValue"
+        gradient:
+          $ref: "#/components/schemas/UiValue"
 
     UiAction:
       type: object
@@ -2761,6 +2840,14 @@ components:
           type: object
           additionalProperties:
             $ref: "#/components/schemas/UiValue"
+        style:
+          $ref: "#/components/schemas/UiStyle"
+        slots:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: "#/components/schemas/UiNode"
         children:
           type: array
           items:
@@ -2771,6 +2858,8 @@ components:
           type: object
           additionalProperties:
             $ref: "#/components/schemas/UiAction"
+        visible:
+          $ref: "#/components/schemas/UiValue"
 
     UiDocument:
       type: object

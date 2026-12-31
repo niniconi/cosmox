@@ -12,6 +12,7 @@ pub mod components;
 pub mod contribution;
 pub mod protocol;
 pub mod slots;
+pub mod style;
 pub mod validate;
 
 pub use authoring::*;
@@ -19,6 +20,7 @@ pub use components::*;
 pub use contribution::*;
 pub use protocol::*;
 pub use slots::*;
+pub use style::*;
 pub use validate::*;
 
 pub mod prelude {
@@ -27,5 +29,6 @@ pub mod prelude {
     pub use crate::contribution::*;
     pub use crate::protocol::*;
     pub use crate::slots::*;
+    pub use crate::style::*;
     pub use crate::validate::*;
 }

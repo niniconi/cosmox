@@ -3,29 +3,33 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::SerializeMap};
 use serde_json::Value as JsonValue;
 
+use crate::style::UiStyle;
+
 /// Version of the generic SDUI document protocol.
 pub const SCHEMA_VERSION: u32 = 1;
 
 /// Components understood by the first generic renderer.
 pub const KNOWN_COMPONENTS: &[&str] = &[
-    "section",
-    "column",
-    "row",
-    "stack",
-    "tabs",
-    "divider",
-    "text",
-    "markdown",
-    "badge",
-    "image",
-    "card",
+    "box",
+    "flex",
     "grid",
-    "list",
-    "list_tile",
-    "pagination",
-    "alphabet_index",
+    "stack",
+    "scroll",
+    "text",
+    "media",
+    "icon",
     "button",
-    "key_value",
+    "spacer",
+    "divider",
+    "page_header",
+    "tabs",
+    "section",
+    "collection",
+    "item",
+    "definition_list",
+    "badge",
+    "action",
+    "alphabet_index",
 ];
 
 /// A plugin-authored UI document. It contains no page-specific DTOs; the same
@@ -46,11 +50,12 @@ impl UiDocument {
     }
 }
 
-/// One node in the generic component tree.
+/// One node in the generic SDUI tree.
 ///
-/// `template` is used by list-like components (`grid`, `list`) for the
-/// per-item node.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// `template` is used by collection-like components for the per-item node.
+/// `style` is shared by all nodes; recipes and platform renderers provide
+/// defaults and may be overridden per node.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct UiNode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
@@ -58,18 +63,24 @@ pub struct UiNode {
     pub kind: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub props: BTreeMap<String, UiValue>,
+    #[serde(default, skip_serializing_if = "UiStyle::is_empty")]
+    pub style: UiStyle,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub slots: BTreeMap<String, Vec<UiNode>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<UiNode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub template: Option<Box<UiNode>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub on: BTreeMap<String, UiAction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible: Option<UiValue>,
 }
 
 /// A literal JSON value or a binding to the active slot scope.
 ///
-/// Bindings are encoded as `{ "bind": "/context/..." }`, `{ "bind": "/item/..." }`,
-/// or `{ "bind": "/event/..." }`.
+/// Bindings are encoded as `{ "$bind": "/context/..." }`, `{ "$bind": "/item/..." }`,
+/// or `{ "$bind": "/event/..." }`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum UiValue {
     Literal(JsonValue),
@@ -87,14 +98,29 @@ impl UiValue {
 
     pub fn to_json_value(&self) -> JsonValue {
         match self {
-            Self::Literal(value) => value.clone(),
+            Self::Literal(value) => {
+                if is_literal_binding_shape(value) {
+                    let mut map = serde_json::Map::new();
+                    map.insert("$literal".to_owned(), value.clone());
+                    JsonValue::Object(map)
+                } else {
+                    value.clone()
+                }
+            }
             Self::Bind(pointer) => {
                 let mut map = serde_json::Map::new();
-                map.insert("bind".to_owned(), JsonValue::String(pointer.clone()));
+                map.insert("$bind".to_owned(), JsonValue::String(pointer.clone()));
                 JsonValue::Object(map)
             }
         }
     }
+}
+
+fn is_literal_binding_shape(value: &JsonValue) -> bool {
+    let JsonValue::Object(map) = value else {
+        return false;
+    };
+    map.len() == 1 && (map.contains_key("$bind") || map.contains_key("$literal"))
 }
 
 impl Serialize for UiValue {
@@ -103,10 +129,15 @@ impl Serialize for UiValue {
         S: Serializer,
     {
         match self {
+            Self::Literal(value) if is_literal_binding_shape(value) => {
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry("$literal", value)?;
+                map.end()
+            }
             Self::Literal(value) => value.serialize(serializer),
             Self::Bind(pointer) => {
                 let mut map = serializer.serialize_map(Some(1))?;
-                map.serialize_entry("bind", pointer)?;
+                map.serialize_entry("$bind", pointer)?;
                 map.end()
             }
         }
@@ -122,9 +153,13 @@ impl<'de> Deserialize<'de> for UiValue {
 
         if let JsonValue::Object(map) = &value
             && map.len() == 1
-            && let Some(JsonValue::String(pointer)) = map.get("bind")
         {
-            return Ok(Self::Bind(pointer.clone()));
+            if let Some(JsonValue::String(pointer)) = map.get("$bind") {
+                return Ok(Self::Bind(pointer.clone()));
+            }
+            if let Some(literal) = map.get("$literal") {
+                return Ok(Self::Literal(literal.clone()));
+            }
         }
 
         Ok(Self::Literal(value))

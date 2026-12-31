@@ -1,14 +1,15 @@
 use std::collections::BTreeMap;
 
-use crate::protocol::{UiAction, UiValue};
+use crate::{
+    protocol::{UiAction, UiNode, UiValue},
+    style::UiStyle,
+};
 
-mod content;
-mod data;
-mod layout;
+mod primitives;
+mod recipes;
 
-pub use content::*;
-pub use data::*;
-pub use layout::*;
+pub use primitives::*;
+pub use recipes::*;
 
 pub(crate) fn insert_opt<T: Into<UiValue>>(
     props: &mut BTreeMap<String, UiValue>,
@@ -27,3 +28,18 @@ pub(crate) fn on_map(trigger: &str, action: Option<UiAction>) -> BTreeMap<String
     }
     on
 }
+
+pub(crate) fn slot(slots: &mut BTreeMap<String, Vec<UiNode>>, name: &str, node: impl Into<UiNode>) {
+    slots.entry(name.to_owned()).or_default().push(node.into());
+}
+
+/// Overlay a style on a builder before it becomes a node.
+pub trait Styled: Into<UiNode> {
+    fn style(self, style: UiStyle) -> UiNode {
+        let mut node = self.into();
+        node.style = node.style.merge(style);
+        node
+    }
+}
+
+impl<T: Into<UiNode>> Styled for T {}

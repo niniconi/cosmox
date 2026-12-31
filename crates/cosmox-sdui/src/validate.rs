@@ -42,6 +42,20 @@ fn validate_node(node: &UiNode, path: &str, errors: &mut Vec<ValidationError>) {
         validate_value(value, &format!("{path}/props/{key}"), errors);
     }
 
+    node.style.for_each_value(&mut |value| {
+        validate_value(value, &format!("{path}/style"), errors);
+    });
+
+    if let Some(visible) = &node.visible {
+        validate_value(visible, &format!("{path}/visible"), errors);
+    }
+
+    for (name, nodes) in &node.slots {
+        for (index, child) in nodes.iter().enumerate() {
+            validate_node(child, &format!("{path}/slots/{name}/{index}"), errors);
+        }
+    }
+
     for (trigger, action) in &node.on {
         if !ALLOWED_TRIGGERS.contains(&trigger.as_str()) {
             errors.push(ValidationError {

@@ -8,25 +8,24 @@ fn typed_builder_builds_library_view() {
     let document = UiDocument::v1(
         Stack::new()
             .child(
-                Column::new()
-                    .spacing(12.0)
-                    .padding(EdgeInsets::ltrb(0.0, 0.0, 40.0, 0.0))
+                Container::new()
                     .child(
-                        Grid::new(bind("/context/all_resources"))
+                        Collection::new(bind("/context/all_resources"))
                             .filter("level", 1)
-                            .padding(0.0)
-                            .max_cross_axis_extent(180.0)
-                            .main_axis_extent(290.0)
-                            .cross_axis_spacing(12.0)
-                            .main_axis_spacing(16.0)
+                            .layout(CollectionLayout::Grid)
+                            .variant(CollectionVariant::Card)
                             .empty_text(bind("/context/labels.empty"))
                             .template(
-                                Card::new(bind("/item/name"))
+                                Item::new(bind("/item/name"))
                                     .subtitle(bind("/item/description"))
-                                    .cover(bind("/item/cover"))
-                                    .cover_height(190.0)
+                                    .media(bind("/item/cover"))
                                     .on_tap(open_resource(bind("/item/rid"))),
                             ),
+                    )
+                    .style(
+                        UiStyle::new()
+                            .padding(Insets::ltrb(0.0, 0.0, 40.0, 0.0))
+                            .gap(12.0),
                     ),
             )
             .child(AlphabetIndex::new(["#", "A", "B"]).direction(Direction::Vertical)),
@@ -34,21 +33,21 @@ fn typed_builder_builds_library_view() {
 
     let value = serde_json::to_value(&document).unwrap();
     assert_eq!(value["root"]["type"], "stack");
-    assert_eq!(value["root"]["children"][0]["type"], "column");
-    assert_eq!(value["root"]["children"][0]["props"]["spacing"], 12.0);
+    assert_eq!(value["root"]["children"][0]["type"], "box");
     assert_eq!(
-        value["root"]["children"][0]["props"]["padding"],
+        value["root"]["children"][0]["style"]["padding"],
         json!([0.0, 0.0, 40.0, 0.0])
     );
 
-    let grid = &value["root"]["children"][0]["children"][0];
-    assert_eq!(grid["type"], "grid");
-    assert_eq!(grid["props"]["filter"], json!({ "level": 1 }));
-    assert_eq!(grid["props"]["limit"], serde_json::Value::Null);
-    assert_eq!(grid["template"]["type"], "card");
+    let collection = &value["root"]["children"][0]["children"][0];
+    assert_eq!(collection["type"], "collection");
+    assert_eq!(collection["props"]["filter"], json!({ "level": 1 }));
+    assert_eq!(collection["props"]["layout"], "grid");
+    assert_eq!(collection["props"]["variant"], "card");
+    assert_eq!(collection["template"]["type"], "item");
     assert_eq!(
-        grid["template"]["on"]["tap"],
-        json!({ "action": "open_resource", "rid": { "bind": "/item/rid" } })
+        collection["template"]["on"]["tap"],
+        json!({ "action": "open_resource", "rid": { "$bind": "/item/rid" } })
     );
 
     let index = &value["root"]["children"][1];
@@ -63,11 +62,11 @@ fn typed_builder_builds_library_view() {
 
 #[test]
 fn optional_props_and_actions_are_omitted_when_unset() {
-    let card: UiNode = Card::new("Title").into();
-    assert_eq!(card.props.len(), 1);
-    assert!(!card.props.contains_key("subtitle"));
-    assert!(!card.props.contains_key("cover"));
-    assert!(card.on.is_empty());
+    let item: UiNode = Item::new("Title").into();
+    assert_eq!(item.props.len(), 1);
+    assert!(!item.props.contains_key("subtitle"));
+    assert!(!item.props.contains_key("media"));
+    assert!(item.on.is_empty());
 
     let button: UiNode = Button::new("Refresh")
         .variant(ButtonVariant::Tonal)
@@ -80,48 +79,102 @@ fn optional_props_and_actions_are_omitted_when_unset() {
 #[test]
 fn all_typed_components_validate() {
     let document = UiDocument::v1(
-        Stack::new()
-            .child(Section::new().title("Section").child(Text::new("Text")))
-            .child(Column::new().child(Row::new().child(Divider::new())))
+        Container::new()
+            .child(Text::new("Text").role(Typography::Body))
             .child(
-                Section::new()
-                    .title("Clickable")
-                    .child(Text::new("body"))
-                    .on_tap(refresh()),
+                Flex::row()
+                    .gap(12.0)
+                    .align(Align::Center)
+                    .child(Spacer::new())
+                    .child(Divider::new()),
+            )
+            .child(Grid::new().columns(2).child(Text::new("grid")))
+            .child(Stack::new().child(Text::new("stack")))
+            .child(Scroll::new().child(Text::new("scroll")))
+            .child(
+                Text::new("text")
+                    .role(Typography::Title)
+                    .max_lines(2)
+                    .text_align(TextAlign::Center),
             )
             .child(
-                Tabs::new(["One", "Two"])
-                    .child(Text::new("one"))
-                    .child(Text::new("two")),
+                Media::new(bind("/item/cover"))
+                    .alt("cover")
+                    .fit(ImageFit::Cover)
+                    .shape(MediaShape::Rectangle),
             )
-            .child(Markdown::new("**markdown**"))
-            .child(Badge::new("badge"))
-            .child(Image::new(bind("/item/cover")).fit(ImageFit::Cover))
-            .child(Card::new("card").on_tap(open_resource(1)))
-            .child(Grid::new(bind("/context/all_resources")).template(Card::new("item")))
-            .child(
-                List::new(bind("/context/all_resources"))
-                    .sort(literal(json!([
-                        {
-                            "path": "extend/rank",
-                            "order": "asc",
-                            "type": "number"
-                        }
-                    ])))
-                    .template(ListTile::new("item")),
-            )
-            .child(Pagination::new(1).total(2).on_change(change_page(1)))
-            .child(
-                AlphabetIndex::new(["A"])
-                    .direction(Direction::Horizontal)
-                    .on_tap(invoke_command("filter", [("letter", "A")])),
-            )
+            .child(Icon::new("play").size(24.0))
             .child(
                 Button::new("button")
                     .variant(ButtonVariant::Tonal)
                     .on_tap(refresh()),
             )
-            .child(KeyValue::new("key", "value")),
+            .child(
+                PageHeader::new(bind("/context/title"))
+                    .media(bind("/context/cover"))
+                    .subtitle(bind("/context/subtitle"))
+                    .badge(bind("/context/rating"))
+                    .action(
+                        Action::new("Play")
+                            .icon("play")
+                            .variant(ButtonVariant::Filled)
+                            .on_tap(invoke_command("play_media", [("node_id", 1)])),
+                    ),
+            )
+            .child(
+                Tabs::from_labels(["One", "Two"])
+                    .placement("header")
+                    .child(Text::new("one"))
+                    .child(Text::new("two")),
+            )
+            .child(
+                Section::new()
+                    .title("Section")
+                    .collapsible(true)
+                    .child(Text::new("body"))
+                    .on_tap(refresh()),
+            )
+            .child(
+                Collection::new(bind("/context/items"))
+                    .filter("level", 1)
+                    .sort(literal(json!([
+                        {
+                            "path": "rank",
+                            "order": "asc",
+                            "type": "number"
+                        }
+                    ])))
+                    .limit(8)
+                    .layout(CollectionLayout::Grid)
+                    .variant(CollectionVariant::Card)
+                    .columns(3)
+                    .empty_text("empty")
+                    .template(Item::new(bind("/item/name"))),
+            )
+            .child(
+                Item::new("item")
+                    .subtitle("subtitle")
+                    .media(bind("/item/cover"))
+                    .trailing("trailing")
+                    .variant(CollectionVariant::Row)
+                    .child(Text::new("extra"))
+                    .on_tap(open_resource(1)),
+            )
+            .child(DefinitionList::new(literal(json!([
+                { "label": "Rating", "value": "9" }
+            ]))))
+            .child(Badge::new("badge").tone("accent"))
+            .child(
+                Action::new("action")
+                    .icon("play")
+                    .variant(ButtonVariant::Outlined)
+                    .on_tap(refresh()),
+            )
+            .child(
+                AlphabetIndex::new(["A"])
+                    .direction(Direction::Horizontal)
+                    .on_tap(invoke_command("filter", [("letter", "A")])),
+            ),
     );
 
     assert!(validate_document(&document).is_ok());
@@ -136,24 +189,26 @@ fn alphabet_index_accepts_bound_letters() {
 #[test]
 fn every_known_component_has_a_typed_builder() {
     let nodes: Vec<UiNode> = vec![
-        Section::new().into(),
-        Column::new().into(),
-        Row::new().into(),
+        Container::new().into(),
+        Flex::row().into(),
+        Grid::new().into(),
         Stack::new().into(),
-        Tabs::new(["Tab"]).child(Text::new("content")).into(),
-        Divider::new().into(),
+        Scroll::new().into(),
         Text::new("text").into(),
-        Markdown::new("markdown").into(),
-        Badge::new("badge").into(),
-        Image::new("source").into(),
-        Card::new("title").into(),
-        Grid::new(bind("/context/items")).into(),
-        List::new(bind("/context/items")).into(),
-        ListTile::new("title").into(),
-        Pagination::new(1).into(),
-        AlphabetIndex::new(["A"]).into(),
+        Media::new("source").into(),
+        Icon::new("play").into(),
         Button::new("button").into(),
-        KeyValue::new("label", "value").into(),
+        Spacer::new().into(),
+        Divider::new().into(),
+        PageHeader::new("title").into(),
+        Tabs::new("Tab").into(),
+        Section::new().into(),
+        Collection::new(bind("/context/items")).into(),
+        Item::new("title").into(),
+        DefinitionList::new(literal(json!([]))).into(),
+        Badge::new("badge").into(),
+        Action::new("action").into(),
+        AlphabetIndex::new(["A"]).into(),
     ];
 
     let kinds: BTreeSet<&str> = nodes.iter().map(|node| node.kind.as_str()).collect();
